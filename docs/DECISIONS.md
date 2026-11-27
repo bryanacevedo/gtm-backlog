@@ -30,6 +30,7 @@ Short records of the choices that shaped gtm-backlog: what was decided, what els
 **Decision:** real Postgres SQL locally and in production. Locally it runs as PGlite inside the process; in production it's any `DATABASE_URL`.
 **Rejected:** SQLite or D1 for the demo and Postgres for production.
 **Why:** one dialect means the demo exercises exactly the schema production runs, enums and generated columns included. A clone needs only Node 22.18 or newer. The demo always uses PGlite, even when `DATABASE_URL` is set, and sample data only goes into an external database when `SEED_SAMPLE=1` is set on purpose.
+Superseded in part (2026-11-18): the hosted demo on the Worker is Postgres in a Supabase `demo` schema, not PGlite (decision 15). PGlite remains for `make demo` and Node `--hosted`.
 
 ## 6. No component library
 
@@ -56,6 +57,7 @@ Superseded in part (2026-11-17): team colours were later replaced by a glyph on 
 **Decision:** the demo shows one slim bar on every screen (desktop and phone): "Sample company with invented data. Edits are shared with other visitors and last until the demo restarts. It reloads the sample on every start and every night at 06:00 UTC. Dates follow today's date.", with a Start here button; it can be hidden for the session. A line beside Accept and Decline repeats the fact in the demo (the titles on those two buttons describe the action instead). The real space shows none of it: the bar, that line, the "Sample data" tooltips, the hiring and buying paths and the demo-only glossary entries are all gated on the demo flag; Start here still opens in the real space with the screens and the plain words. The rail lists all teams only in the demo; the real space lists teams with open requests, as before.
 **Rejected:** copying the other desks' "changes are refused in the demo" wording.
 **Why:** this demo is editable and reloads its sample on every start (a deploy, or waking after idle) and nightly at 06:00 UTC, so a refusal notice would be false and so would "kept until 06:00". The bar states what is true. The sample day is today (the demo's dates are relative), so no frozen date is shown. The words come from `src/shared/words.ts`, which also feeds the landing page and the Start here dialog so they cannot disagree.
+Superseded in part (2026-11-18): on the Worker the demo resets only at night, so the bar says edits last until the sample reloads every night at 06:00 UTC (decision 15).
 
 ## 10. Triage says when scores change under the reader (2026-11-17)
 
@@ -87,6 +89,7 @@ Superseded in part (2026-11-17): team colours were later replaced by a glyph on 
 ## 15. Hosted on Cloudflare Workers plus Supabase, the demo in its own schema and role (2026-11-18)
 
 **Decision:** the site moves from Render to a Cloudflare Worker (`gtm-backlog.leandrive.workers.dev`), serving both spaces through the same `createHosted` code as `--hosted`. The demo is no longer PGlite inside the server: it lives in the `demo` schema of the same Supabase database, reached only through the `backlog_demo` role (search path `demo`, no rights on `public`, at most 10 connections). The real backlog stays in `public`. The cron at 06:00 UTC migrates both, reloads the sample into the demo and reads the real database once. Render is left as it is until Bryan retires it.
+2026-11-18: Render retired; the service was suspended at Bryan's word and nothing deploys from `render.yaml`.
 **Rejected:** PGlite inside the Worker (about 900 MB to create a data folder against a 128 MB Worker); a second Supabase project or a Neon database for the demo (a new resource on another account for a few kilobytes of sample data); one connection per request (six pipelined reads stalled 20 s through the Supabase pooler, measured).
 **Why:** Bryan decided Workers plus Supabase on 2026-11-15. A role with no rights on the real tables means a wrong search path or a bug in the nightly reset is refused by Postgres ("permission denied", checked on the live database) instead of wiping the real backlog. The demo now resets only at night, so the notice says "until the nightly reset".
 

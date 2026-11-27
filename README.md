@@ -68,7 +68,8 @@ With `DATABASE_URL` or the Google settings missing, the app runs demo-only and o
 | `ALLOWED_EMAILS` | sign-in | Comma list of Google addresses that may enter, for example `me@example.com,ana@example.com`. Case-insensitive. |
 | `ALLOWED_DOMAIN` | sign-in | A domain whose every address may enter, for example `example.com` (exact match: subdomains and look-alikes do not count). The account must also be a Google Workspace account of that domain (Google's `hd` claim), so a personal Google account that once used a work address does not count. Use it alone or together with `ALLOWED_EMAILS` (the way in for addresses outside Workspace); at least one of the two is required. |
 | `WRITE_KEY` | scripts | Optional. A request with the header `x-write-key: <key>` and an `x-actor` name reaches the real space without a browser session. A wrong key is refused, never sent to the demo. |
-| `PUBLIC_DEMO` | free host | Set to `1` on a small host so the demo opens from `samples/demo-snapshot.tgz` (see PROJECT-STATUS). |
+| `DEMO_DATABASE_URL` | the Worker | Postgres connection string for the demo space on Cloudflare Workers (below). Not read on Node, where the demo is PGlite. |
+| `PUBLIC_DEMO` | free host | Set to `1` on a small Node host so the demo opens from `samples/demo-snapshot.tgz` (rebuild it with `npm run demo:snapshot` after adding a migration). |
 | `ACCENT` | branding | Optional. The accent colour (buttons, selected controls, focus) as a six-digit hex such as `#C2410C`, used by any space that has not saved one in Settings. White text must read on it at 4.5 to 1 or better; one that does not is ignored with a warning. Default is the near-black ink. |
 | `GITHUB_TOKEN` | work links | Optional. Raises GitHub's limit when a pasted pull request link is looked up for its title and state (real space only; the public demo never calls GitHub). Never logged. |
 | `ANTHROPIC_API_KEY` | proposed scores | Optional. Turns on Claude's proposed Impact, Reach, Confidence and Effort for requests in triage (real space only; the public demo shows recorded sample proposals and makes no call). `SCORING_MODEL` is not read: the model is `claude-haiku-5-5` in `src/server/scoring.ts`. Never logged. |
@@ -81,7 +82,7 @@ Sign-in turns on only when `DATABASE_URL`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SE
 https://gtm-backlog.leandrive.workers.dev/auth/google/callback
 ```
 
-Add `http://localhost:8921/auth/google/callback` as well to try it locally with `PUBLIC_URL=http://localhost:8921`. The scopes are `openid email profile`. The server uses the authorization code flow with PKCE (S256), `state` and `nonce`, and accepts an ID token only if its RS256 signature matches Google's published keys and its issuer, audience, expiry and nonce check out and the email is verified. Then the address must be on the allowlist, and is checked again on every request, so removing one from `ALLOWED_EMAILS` locks that person out as soon as the server restarts with the new list.
+Add `http://localhost:8921/auth/google/callback` as well to try it locally with `PORT=8921 PUBLIC_URL=http://localhost:8921` (the server listens on 8787 unless `PORT` is set). The scopes are `openid email profile`. The server uses the authorization code flow with PKCE (S256), `state` and `nonce`, and accepts an ID token only if its RS256 signature matches Google's published keys and its issuer, audience, expiry and nonce check out and the email is verified. Then the address must be on the allowlist, and is checked again on every request, so removing one from `ALLOWED_EMAILS` locks that person out as soon as the server restarts with the new list.
 
 The session is a signed cookie (`__Host-bl_session`; `bl_session` on plain-http localhost): httpOnly, `SameSite=Lax`, `Secure` on https, valid for 7 days, ended by Sign out in that browser. It is stateless: a copied cookie stays valid until it expires, so to end every session at once, change `SESSION_SECRET`, and to lock out one person, remove them from the allowlist. Changes made from a browser in the real space are logged under the Google name, not under whatever the browser sends. Script changes made with `WRITE_KEY` are logged as `script: <x-actor>`.
 
@@ -105,7 +106,7 @@ flowchart LR
   subgraph Browser
     UI[React app<br/>optimistic updates]
   end
-  subgraph Server["Hono API on Node"]
+  subgraph Server["Hono API on a Cloudflare Worker or Node"]
     API[REST endpoints<br/>one transaction per write]
     Rules[shared/domain.ts<br/>stage rules, score]
   end
@@ -114,7 +115,7 @@ flowchart LR
   UI -. same rules .- Rules
   API --- Rules
   API --> DB
-  Cron[Nightly timer] -- reload sample data --> DB
+  Cron[Nightly cron, 06:00 UTC] -- reload sample data --> DB
 ```
 
 | Layer | Choice | Why |
@@ -123,7 +124,7 @@ flowchart LR
 | API | Hono, one transaction per write, every write logged as an event | The activity feed doubles as the audit trail. Moves lock the row, so two people can't both win a race. |
 | Database | Postgres 15+ | Stage enum; `CHECK` constraints for "live needs a system link", "declined or retired needs a reason", no self-merge and every input range. The rules hold even if someone skips the API. A generated `score` column and a ranked `queue` view mirror the app's math for reporting, and a test proves they match. |
 | Local | PGlite (Postgres compiled to WebAssembly) | `make demo` works on any machine with Node and nothing else. |
-| Hosted | Cloudflare Workers plus Supabase Postgres (demo and real space in separate schemas and roles) | The same Hono app as local. The Worker serves both spaces behind Google sign-in; its cron reloads the demo each night. Render (`render.yaml`, PGlite demo) runs the same app on Node. |
+| Hosted | Cloudflare Workers plus Supabase Postgres (demo and real space in separate schemas and roles) | The same Hono app as local. The Worker serves both spaces behind Google sign-in; its cron reloads the demo each night. `render.yaml` describes the same app on Node with a PGlite demo (Render, retired 2026-11-18). |
 | UI | React + Vite, no component library | Small, fast, and every component built for this product. |
 
 More detail: [docs/SPEC.md](docs/SPEC.md) for the product, and [docs/DECISIONS.md](docs/DECISIONS.md) for the trade-offs.
@@ -136,7 +137,7 @@ More detail: [docs/SPEC.md](docs/SPEC.md) for the product, and [docs/DECISIONS.m
 
 ## First visit
 
-The demo shows a slim bar on every screen: sample company, invented data, edits last until the demo restarts (it reloads the sample on every start and nightly at 06:00 UTC), and the buyer path ends with a Next step line. **Start here** (the bar, or the rail) opens the first step, a short path for a hiring manager and one for a buyer, a one-line description of Triage, Queue, Board and Shipped, and the plain words for Impact, Reach, Confidence, Effort, Score, Silent, Measured, Drift, proposed scores and pull requests. The same two paths are on the landing page. The buyer's Next step is a mailto link ("Write to Bryan about your own data", `CONTACT_HREF` in `src/shared/words.ts`) on the landing page and in Start here. The Queue, the first screen, carries one quiet line saying what the backlog does, and an empty Queue says what goes there and links to Triage.
+The demo shows a slim bar on every screen: sample company, invented data, edits are shared with other visitors and last until the sample reloads every night at 06:00 UTC, and the buyer path ends with a Next step line. **Start here** (the bar, or the rail) opens the first step, a short path for a hiring manager and one for a buyer, a one-line description of Triage, Queue, Board and Shipped, and the plain words for Impact, Reach, Confidence, Effort, Score, Silent, Measured, Drift, proposed scores and pull requests. The same two paths are on the landing page. The buyer's Next step is a mailto link ("Write to Bryan about your own data", `CONTACT_HREF` in `src/shared/words.ts`) on the landing page and in Start here. The Queue, the first screen, carries one quiet line saying what the backlog does, and an empty Queue says what goes there and links to Triage.
 
 ## Keyboard
 
