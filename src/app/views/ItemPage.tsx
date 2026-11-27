@@ -88,6 +88,12 @@ export function ItemPage({ id, shared }: { id: string; shared: Shared }) {
               <div className="sect-head"><h2 id="problem">Problem</h2></div>
               <Inline kind="textarea" value={item.problem} placeholder="Describe the problem" ariaLabel="problem" onSave={save("problem")} />
             </section>
+            {(item.stage === "building" || item.stage === "live") && (
+              <section className="sect" aria-labelledby="done">
+                <div className="sect-head"><h2 id="done">{item.stage === "live" ? "What was done" : "What is being done"}</h2></div>
+                <Inline kind="textarea" value={item.decision_note} placeholder="Say what was built and how it solved the problem" ariaLabel="what was done" onSave={save("decision_note")} />
+              </section>
+            )}
             {resultsFirst && <ResultsSection item={item} log={log} now={now} open={logOpen} setOpen={setLogOpen} />}
             {(item.stage !== "retired" || links.length > 0) && <WorkSection item={item} links={links} now={now} />}
             {!resultsFirst && <ResultsSection item={item} log={log} now={now} open={logOpen} setOpen={setLogOpen} />}

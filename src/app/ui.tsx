@@ -256,6 +256,12 @@ type InlineProps = {
   flash?: boolean;
 };
 
+/** Long text as paragraphs: a blank line starts a new one, a single line break stays a break. */
+export function Prose({ text }: { text: string }) {
+  const paras = text.split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean);
+  return <span className="prose">{paras.map((p, i) => <span className="para" key={i}>{p}</span>)}</span>;
+}
+
 /** Click the value, it becomes an input; Enter saves, Esc cancels. No edit mode, no modal. */
 export function Inline({ value, display, placeholder, onSave, kind = "text", options, ariaLabel, flash }: InlineProps) {
   const [editing, setEditing] = useState(false);
@@ -276,7 +282,7 @@ export function Inline({ value, display, placeholder, onSave, kind = "text", opt
   if (!editing) {
     return (
       <button type="button" className="editable" data-flash={flash || undefined} onClick={start} aria-label={`Edit ${ariaLabel}`}>
-        {value == null || value === "" ? <span className="placeholder">{placeholder}</span> : display ?? String(value)}
+        {value == null || value === "" ? <span className="placeholder">{placeholder}</span> : display ?? (kind === "textarea" ? <Prose text={String(value)} /> : String(value))}
       </button>
     );
   }

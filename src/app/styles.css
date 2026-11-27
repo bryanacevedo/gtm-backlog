@@ -908,3 +908,8 @@ body[data-dragging] .card:not(.is-slot):not(.ghost) { box-shadow: var(--ring); }
 .team-eyebrow .code, .card .r2 .code, .decision-body .who .code { margin-left: auto; }
 .ship-row .by .code { margin-right: 6px; }
 td.title .code { margin-right: 8px; vertical-align: 1px; }
+
+/* Long text reads as text: paragraphs with air between them, a calm line height and a line length the eye can follow (Bryan, 2026-11-27: "it doesnt need to look ugly to be a backlog"). */
+.prose { display: grid; gap: 10px; max-width: 64ch; line-height: 1.6; text-wrap: pretty; }
+.prose .para { display: block; }
+.editable:has(.prose) { padding-top: 6px; padding-bottom: 6px; }

@@ -255,9 +255,9 @@ export function createApp(getDb: () => Db | Promise<Db>, cfg: AppConfig) {
 
   /* ---------------------------------------------------------------- edit */
 
-  const EDITABLE = ["title", "problem", "team", "requester", "touches", "link", "owner", "impact", "reach", "confidence", "effort_days", "system_url", "target_date"] as const;
+  const EDITABLE = ["title", "problem", "team", "requester", "touches", "link", "owner", "impact", "reach", "confidence", "effort_days", "system_url", "target_date", "decision_note"] as const;
   const SCORE = new Set(["impact", "reach", "confidence", "effort_days"]);
-  const NAME: Record<string, string> = { effort_days: "effort", system_url: "system link", target_date: "target date" };
+  const NAME: Record<string, string> = { effort_days: "effort", system_url: "system link", target_date: "target date", decision_note: "what was done" };
 
   app.patch("/api/items/:id", async (c) => {
     const b = await c.req.json<Record<string, unknown>>().catch(() => ({} as Record<string, unknown>));
