@@ -101,6 +101,14 @@ export function TeamTile({ name, size, glyph }: { name: string; size?: "md" | "l
   return <span className={`team-av${size ? " " + size : ""}`} aria-hidden="true">{g ? <svg viewBox="0 0 24 24"><path d={g.d} /></svg> : monogram(name)}</span>;
 }
 
+/* The card's code, BL-157: how Bryan and Claude name a card in chat. Mono, muted; a click copies it. */
+export const cardCode = (id: string) => id.replace(/^bl_/i, "BL-");
+export function Code({ id }: { id: string }) {
+  const code = cardCode(id);
+  return <span className="code" title={`Copy ${code}`} role="button" tabIndex={-1}
+    onClick={(e) => { e.preventDefault(); e.stopPropagation(); void navigator.clipboard?.writeText(code).catch(() => {}); }}>{code}</span>;
+}
+
 export function Team({ name }: { name: string }) {
   return <><TeamTile name={name} />{name}</>;
 }

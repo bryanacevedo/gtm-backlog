@@ -8,7 +8,7 @@ import { planMove } from "../forms";
 import { agoShort, fmtNum, fmtScore, isTyping, linkClick, navigate, useQueryParam } from "../lib";
 import { useRowFocus } from "../rows";
 import { getState, moveItem, useStore } from "../store";
-import { Avatar, Keys, Team } from "../ui";
+import { Avatar, Keys, Code, Team } from "../ui";
 
 const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 const noDrag = () => matchMedia("(max-width: 760px)").matches || matchMedia("(pointer: coarse)").matches;
@@ -321,6 +321,7 @@ const Card = forwardRef<HTMLElement, CardProps>(function Card({ item, now, lates
       <div className="r2">
         <span className="team"><Team name={item.team} /></span>
         {stage !== "idea" && (item.owner ? <span className="who"><Avatar name={item.owner} size="sm" />{item.owner}</span> : <span className="who none">No owner</span>)}
+        <Code id={item.id} />
       </div>
       <div className="strip">
         {stage === "idea" && <>

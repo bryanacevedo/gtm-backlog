@@ -5,7 +5,7 @@ import { agoShort, daysSince, fmtNum, fmtScore, linkClick, navigate, useQueryPar
 import { useRowFocus } from "../rows";
 import { useStore } from "../store";
 import { VALUE_LINE, queueEmptyWords } from "../../shared/words";
-import { Avatar, Empty, StageLabel, Team, Tip } from "../ui";
+import { Avatar, Empty, StageLabel, Code, Team, Tip } from "../ui";
 
 export function Queue({ shared }: { shared: Shared }) {
   const data = useStore((s) => s.data)!;
@@ -83,7 +83,7 @@ function Row({ item, n, focused, flashed, now, onFocus }: { item: Item; n: numbe
     <tr data-row={item.id} data-focus={focused || flashed || undefined}
       onClick={(e) => { if (!(e.target as HTMLElement).closest("a")) navigate(href); }} onMouseEnter={onFocus}>
       <td className="rank pin pin-1">{s == null ? "–" : n}</td>
-      <td className="title pin pin-2"><a href={href} onClick={linkClick(href)} title={item.title}>{item.title}</a></td>
+      <td className="title pin pin-2"><Code id={item.id} /><a href={href} onClick={linkClick(href)} title={item.title}>{item.title}</a></td>
       <td className="team"><Team name={item.team} /></td>
       <td className="stage-col"><StageLabel stage={item.stage} /></td>
       <td className="num score-col" title={stale ? `Scored ${daysSince(item.scored_at!, now)} days ago. Rescore on the item page.` : undefined}>

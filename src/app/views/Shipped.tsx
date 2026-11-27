@@ -3,7 +3,7 @@ import { columnSums } from "../board-logic";
 import { SILENT_AFTER_DAYS, isSilent, type Item, type ShipLogEntry } from "../../shared/domain";
 import { daysSince, fmtDay, fmtMonth, fmtNum, linkClick, plural } from "../lib";
 import { useStore } from "../store";
-import { Avatar, Empty, Icon, StageLabel, Team } from "../ui";
+import { Avatar, Empty, Icon, StageLabel, Code, Team } from "../ui";
 
 export function Shipped() {
   const data = useStore((s) => s.data)!;
@@ -74,7 +74,7 @@ function ShipRow({ item, log, now }: { item: Item; log: ShipLogEntry[]; now: Dat
     <div className="ship-row">
       <div className="what">
         <a className="t" href={href} onClick={linkClick(href)}>{item.title}</a>
-        <span className="by"><Avatar name={item.owner} size="sm" /> {item.owner ?? "GTM team"} for <Team name={item.team} /></span>
+        <span className="by"><Code id={item.id} /><Avatar name={item.owner} size="sm" /> {item.owner ?? "GTM team"} for <Team name={item.team} /></span>
       </div>
       <div className="res">
         {latest ? (<>

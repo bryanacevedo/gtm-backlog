@@ -901,3 +901,10 @@ body[data-dragging] .card:not(.is-slot):not(.ghost) { box-shadow: var(--ring); }
 .la-next a, .guide-next a { color: var(--ink-1); text-decoration: underline; text-underline-offset: 3px; }
 .empty-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .empty b { color: var(--ink-2); font-weight: 600; }
+
+/* Card code (BL-157): the name a card goes by in chat. Quiet until wanted: mono, small, muted, sits at the end of its row. */
+.code { font: 500 12px/1 var(--mono); letter-spacing: 0.02em; color: var(--ink-3); padding: 3px 6px; border: 1px solid var(--line); border-radius: 5px; white-space: nowrap; cursor: copy; flex: none; }
+.code:hover { color: var(--ink); border-color: var(--ink-3); }
+.team-eyebrow .code, .card .r2 .code, .decision-body .who .code { margin-left: auto; }
+.ship-row .by .code { margin-right: 6px; }
+td.title .code { margin-right: 8px; vertical-align: 1px; }

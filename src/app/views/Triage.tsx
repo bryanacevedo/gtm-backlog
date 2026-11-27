@@ -10,7 +10,7 @@ import { ago, agoShort, fmtScore, isTyping, linkClick } from "../lib";
 import { ensureProposal, loadProposals, moveItem, patchItem, toast, useStore } from "../store";
 import { ScoreInputs, type Draft } from "../score-inputs";
 import { DEMO_SAVE_LINE } from "../../shared/words";
-import { Avatar, Icon, Team } from "../ui";
+import { Avatar, Icon, Code, Team } from "../ui";
 
 const DEFAULTS: Draft = { impact: 3, reach: 25, confidence: 80, effort_days: 3 };
 /** What the inputs start at: the request's own values, else the proposal, else the plain starting values. */
@@ -156,7 +156,7 @@ function Decision({ item, items, declinedView, shared, onAccept, onBack }: {
         <Team name={item.team} />
       </div>
       <div className="decision-body swap">
-        <div className="who"><Avatar name={item.requester} size="sm" /><b>{item.requester}</b><span>requested {ago(item.created_at)}</span></div>
+        <div className="who"><Avatar name={item.requester} size="sm" /><b>{item.requester}</b><span>requested {ago(item.created_at)}</span><Code id={item.id} /></div>
         <h2><a href={`/item/${item.id}`} onClick={linkClick(`/item/${item.id}`)}>{item.title}</a></h2>
         <p className="problem">{item.problem}</p>
         <div className="facts">
