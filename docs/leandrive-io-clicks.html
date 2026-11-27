@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>backlog.leandrive.io: your clicks</title>
+<style>
+:root{
+  --bg:#f7f8fa; --ink:#14161c; --ink2:#454b57; --ink3:#5b6270; --line:#dde0e6; --row:#ffffff; --accent:#3b3fd8; --accent-ink:#ffffff; --sel:#eceefb;
+  --sans:ui-sans-serif,-apple-system,"SF Pro Text","Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+  --mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#f7f8fa}}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 var(--sans);font-variant-numeric:tabular-nums}
+main{max-width:640px;margin:0 auto;padding:24px 16px 64px}
+h1{font-size:26px;line-height:1.2;margin:0 0 8px;font-weight:650;letter-spacing:-.01em}
+h2{font-size:20px;line-height:1.25;margin:40px 0 8px;font-weight:650}
+p{margin:0 0 12px;color:var(--ink2)}
+.lede{font-size:18px;color:var(--ink)}
+.rule{border:0;border-top:1px solid var(--line);margin:16px 0}
+ol.steps{list-style:none;margin:0;padding:0}
+.step{display:grid;grid-template-columns:40px 1fr;gap:0 12px;padding:16px 0;border-top:1px solid var(--line)}
+.step:last-child{border-bottom:1px solid var(--line)}
+.n{font:600 18px/1.2 var(--mono);color:var(--ink3);padding-top:2px}
+.who{font-weight:600;color:var(--ink)}
+.who.me{color:var(--accent)}
+.title{font-size:18px;font-weight:650;margin:0 0 4px;color:var(--ink)}
+.do{margin:8px 0 0;padding:0;list-style:none}
+.do li{padding:8px 0 8px 0;color:var(--ink);border-top:1px solid var(--line)}
+.do li:first-child{border-top:0}
+.k{font-family:var(--mono);font-size:14px;background:var(--sel);padding:2px 6px;border-radius:4px;color:var(--ink);word-break:break-all}
+.time{color:var(--ink3);font-size:14px}
+a.btn{display:flex;align-items:center;justify-content:center;min-height:48px;margin-top:12px;padding:0 16px;background:var(--accent);color:var(--accent-ink);border-radius:8px;font-weight:600;text-decoration:none;text-align:center}
+a.btn:active{opacity:.85}
+a.btn:focus-visible,summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.ledger{width:100%;border-collapse:collapse;margin:8px 0 0;font-size:14px}
+.ledger td,.ledger th{padding:8px 8px 8px 0;border-top:1px solid var(--line);text-align:left;vertical-align:top}
+.ledger th{font-weight:600;color:var(--ink3);border-top:0}
+.ledger td:last-child{color:var(--ink2)}
+.ok li{padding:8px 0;border-top:1px solid var(--line);list-style:none}
+.ok{margin:8px 0 0;padding:0}
+.ok b{font-weight:650}
+details{border-top:1px solid var(--line);padding:0}
+details:last-of-type{border-bottom:1px solid var(--line)}
+summary{min-height:48px;display:flex;align-items:center;font-weight:650;cursor:pointer;list-style:none}
+summary::-webkit-details-marker{display:none}
+details[open] summary{color:var(--accent)}
+details .body{padding:0 0 16px}
+.big{font-size:32px;line-height:1.15;font-weight:650;margin:0 0 4px;letter-spacing:-.01em}
+.sub{color:var(--ink3);font-size:14px}
+@media (prefers-reduced-motion:no-preference){.step{animation:in 240ms ease both}.step:nth-child(2){animation-delay:70ms}.step:nth-child(3){animation-delay:110ms}.step:nth-child(4){animation-delay:150ms}.step:nth-child(5){animation-delay:240ms}}
+@keyframes in{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+@media (forced-colors:active){a.btn{border:2px solid ButtonText}}
+</style>
+</head>
+<body>
+<main>
+  <p class="sub">BL-156 (GTM Backlog on backlog.leandrive.io)</p>
+  <h1>Three steps for you, in this order</h1>
+  <p class="lede">Mail and your sites stay up the whole time. Nothing has been changed yet; I have only prepared and checked.</p>
+
+  <p class="big">13 records</p>
+  <p class="sub">copied from GoDaddy's own answers: mail (5 MX, SPF, DKIM, DMARC, Google check), Vercel (leandrive.io, www, dash), GoDaddy Pay Links (pay)</p>
+
+  <h2>Your steps</h2>
+  <ol class="steps">
+    <li class="step">
+      <div class="n">1</div>
+      <div>
+        <p class="title">Cloudflare: add the site</p>
+        <span class="who">You</span> <span class="time">about 2 minutes</span>
+        <ul class="do">
+          <li>Dashboard, <b>Add a domain</b>, type <span class="k">leandrive.io</span></li>
+          <li>Pick <b>Free</b>, then Continue</li>
+          <li>On the records screen change nothing, and do not turn on Email Routing. Tell me "added"</li>
+        </ul>
+        <a class="btn" href="https://dash.cloudflare.com/?to=/:account/add-site">Open Cloudflare</a>
+        <p class="sub" style="margin-top:8px">I cannot do this one: my Cloudflare key is not allowed to create sites.</p>
+      </div>
+    </li>
+    <li class="step">
+      <div class="n">2</div>
+      <div>
+        <p class="title">I fill and prove the records</p>
+        <span class="who me">Claude</span> <span class="time">about 5 minutes after you say "added"</span>
+        <ul class="do">
+          <li>I put the 13 records in, all set to DNS only (grey cloud)</li>
+          <li>I ask Cloudflare's own servers for every record and compare with GoDaddy. I send you the result and the two nameserver names for step 4</li>
+        </ul>
+      </div>
+    </li>
+    <li class="step">
+      <div class="n">3</div>
+      <div>
+        <p class="title">Google: allow the new sign-in address</p>
+        <span class="who">You</span> <span class="time">about 2 minutes, any time before step 5</span>
+        <ul class="do">
+          <li>Google Cloud, project <b>gtm-backlog</b>, APIs and Services, Credentials, client <b>GTM Backlog web</b></li>
+          <li>Under Authorized redirect URIs, <b>add</b> (keep the old one):<br><span class="k">https://backlog.leandrive.io/auth/google/callback</span></li>
+          <li>Save. It can take a few minutes to apply</li>
+        </ul>
+        <a class="btn" href="https://console.cloud.google.com/apis/credentials?project=gtm-backlog">Open Google credentials</a>
+      </div>
+    </li>
+    <li class="step">
+      <div class="n">4</div>
+      <div>
+        <p class="title">GoDaddy: switch the nameservers</p>
+        <span class="who">You</span> <span class="time">about 3 minutes, only after my message says all records match</span>
+        <ul class="do">
+          <li>GoDaddy, My Products, <b>leandrive.io</b>, DNS, <b>Nameservers</b>, Change</li>
+          <li>Choose <b>I'll use my own nameservers</b></li>
+          <li>Replace both with the two names I send you (they end in <span class="k">.ns.cloudflare.com</span>), Save</li>
+          <li>Do not edit any record in GoDaddy</li>
+        </ul>
+        <a class="btn" href="https://dcc.godaddy.com/domains">Open GoDaddy</a>
+      </div>
+    </li>
+    <li class="step">
+      <div class="n">5</div>
+      <div>
+        <p class="title">I switch the Backlog on</p>
+        <span class="who me">Claude</span> <span class="time">when Cloudflare shows Active, usually under an hour</span>
+        <ul class="do">
+          <li>I deploy the Backlog to backlog.leandrive.io and run every check below</li>
+        </ul>
+      </div>
+    </li>
+  </ol>
+
+  <h2>What I check after</h2>
+  <ul class="ok">
+    <li><b>Mail:</b> a message to bryan@leandrive.io arrives, and one you send passes SPF and DKIM (I show you the headers)</li>
+    <li><b>Sites:</b> leandrive.io, www and dash.leandrive.io answer as before; pay.leandrive.io still reaches GoDaddy Pay Links</li>
+    <li><b>Records:</b> 1.1.1.1 and 8.8.8.8 return the same 13 answers as GoDaddy did</li>
+    <li><b>Backlog:</b> https://backlog.leandrive.io loads, Google sign-in works, writes with the key work</li>
+  </ul>
+
+  <h2>What changes for you</h2>
+  <p>The real Backlog signs in at backlog.leandrive.io. On the old workers.dev address the demo stays open, but Google sign-in there stops. Scripts with the write key work on both.</p>
+
+  <h2>Rollback</h2>
+  <details>
+    <summary>If anything looks wrong</summary>
+    <div class="body">
+      <ol class="ok" style="padding-left:20px">
+        <li style="list-style:decimal">GoDaddy, Nameservers, Change, <b>GoDaddy's default nameservers</b> (ns11.domaincontrol.com and ns12.domaincontrol.com). GoDaddy's records were never touched, so mail and sites answer again.</li>
+        <li style="list-style:decimal">Some phones and networks keep the old answer for up to a day. Leave the Cloudflare site as it is for 2 days.</li>
+        <li style="list-style:decimal">Tell me; I undo the Backlog change and redeploy. https://gtm-backlog.leandrive.workers.dev works the whole time.</li>
+        <li style="list-style:decimal">Before step 4, rollback is just removing the site in Cloudflare. Nothing else moved.</li>
+      </ol>
+    </div>
+  </details>
+
+  <h2>The records</h2>
+  <details>
+    <summary>All 13, as Cloudflare will hold them</summary>
+    <div class="body">
+      <table class="ledger">
+        <tr><th>Type</th><th>Name</th><th>Value</th></tr>
+        <tr><td>A</td><td>@</td><td>76.76.21.21</td></tr>
+        <tr><td>CNAME</td><td>www</td><td>cname.vercel-dns.com</td></tr>
+        <tr><td>CNAME</td><td>dash</td><td>cname.vercel-dns.com</td></tr>
+        <tr><td>CNAME</td><td>pay</td><td>paylinks.commerce.godaddy.com</td></tr>
+        <tr><td>MX</td><td>@</td><td>1 aspmx.l.google.com</td></tr>
+        <tr><td>MX</td><td>@</td><td>5 alt1.aspmx.l.google.com</td></tr>
+        <tr><td>MX</td><td>@</td><td>5 alt2.aspmx.l.google.com</td></tr>
+        <tr><td>MX</td><td>@</td><td>10 alt3.aspmx.l.google.com</td></tr>
+        <tr><td>MX</td><td>@</td><td>10 alt4.aspmx.l.google.com</td></tr>
+        <tr><td>TXT</td><td>@</td><td>v=spf1 include:_spf.google.com ~all</td></tr>
+        <tr><td>TXT</td><td>@</td><td>google-site-verification=pg7h...MN28Y</td></tr>
+        <tr><td>TXT</td><td>_dmarc</td><td>v=DMARC1; p=none; rua and ruf to bryan@leandrive.io</td></tr>
+        <tr><td>TXT</td><td>google._domainkey</td><td>the 2048-bit DKIM key</td></tr>
+      </table>
+      <p class="sub" style="margin-top:12px">Plus <b>backlog</b>, added by the deploy. Not copied: a GoDaddy-only helper record (_domainconnect).</p>
+    </div>
+  </details>
+</main>
+</body>
+</html>
