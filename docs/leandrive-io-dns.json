@@ -1,0 +1,80 @@
+{
+  "zone": "leandrive.io",
+  "source": "authoritative answers from ns11.domaincontrol.com",
+  "records": [
+    {
+      "type": "A",
+      "name": "@",
+      "content": "76.76.21.21",
+      "proxied": false
+    },
+    {
+      "type": "CNAME",
+      "name": "www",
+      "content": "cname.vercel-dns.com",
+      "proxied": false
+    },
+    {
+      "type": "CNAME",
+      "name": "dash",
+      "content": "cname.vercel-dns.com",
+      "proxied": false
+    },
+    {
+      "type": "CNAME",
+      "name": "pay",
+      "content": "paylinks.commerce.godaddy.com",
+      "proxied": false
+    },
+    {
+      "type": "MX",
+      "name": "@",
+      "content": "aspmx.l.google.com",
+      "priority": 1
+    },
+    {
+      "type": "MX",
+      "name": "@",
+      "content": "alt1.aspmx.l.google.com",
+      "priority": 5
+    },
+    {
+      "type": "MX",
+      "name": "@",
+      "content": "alt2.aspmx.l.google.com",
+      "priority": 5
+    },
+    {
+      "type": "MX",
+      "name": "@",
+      "content": "alt3.aspmx.l.google.com",
+      "priority": 10
+    },
+    {
+      "type": "MX",
+      "name": "@",
+      "content": "alt4.aspmx.l.google.com",
+      "priority": 10
+    },
+    {
+      "type": "TXT",
+      "name": "@",
+      "content": "v=spf1 include:_spf.google.com ~all"
+    },
+    {
+      "type": "TXT",
+      "name": "@",
+      "content": "google-site-verification=pg7hPwKAhazuVSIaVm-b-DaCCFGQyPed7gMMQVMN28Y"
+    },
+    {
+      "type": "TXT",
+      "name": "_dmarc",
+      "content": "v=DMARC1; p=none; rua=mailto:bryan@leandrive.io; ruf=mailto:bryan@leandrive.io; sp=none; adkim=s; aspf=s"
+    },
+    {
+      "type": "TXT",
+      "name": "google._domainkey",
+      "content": "v=DKIM1; k=rsa; p=MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAqYEAicgGNcrMfRZMAYaAOd7GKxe5aXSvRvRtYk0l20SuDofsoSHBMMm2aGFGNrRgIBSPnFXx18sUWRongmz0UpEVGDjtPrGbwv8i8Z53dHljzQdYgovu+d6cZGJ/iJ1x1AGeCh4ACxFEHA5a8azVEotoqIGbOmEE8bO+a53HmJFn/Nb0wSa7heDUP30HHp70yZiyo/Ru+aWAK9vDAiZuOTYdSynz39t2/qTLLIvkaSNzxF+zTktMRvgq/VqSPNcXyFJQpiTb7cYQdN60SKtGki/Oo+RH6Ql0pLxQah3VN9M4kQ0EGqLPsHNBMi3H52TcoRB1zKBClm+XM5D3TLGyrwIDAQAB"
+    }
+  ]
+}
