@@ -4,9 +4,9 @@
 
 **The backlog for a GTM engineering team.** Requests land in one inbox, get ranked by what they're worth to revenue, move from idea to live, and keep reporting what they did after they ship.
 
-**Live demo:** https://gtm-backlog.leandrive.workers.dev (sample company with invented data, editable, reloads every night at 06:00 UTC)
+**Live demo:** https://backlog.leandrive.io (sample company with invented data, editable, reloads every night at 06:00 UTC)
 
-[![Watch the 66-second walkthrough](docs/screens/video-poster.jpg)](https://gtm-backlog.leandrive.workers.dev/video/gtm-backlog.mp4)
+[![Watch the 66-second walkthrough](docs/screens/video-poster.jpg)](https://backlog.leandrive.io/video/gtm-backlog.mp4)
 
 ![Triage: requests on the left, the decision on the right, and a live preview of where the request lands in the queue](docs/screens/triage.png)
 
@@ -64,7 +64,7 @@ With `DATABASE_URL` or the Google settings missing, the app runs demo-only and o
 | `GOOGLE_CLIENT_ID` | sign-in | OAuth client ID of a Google Cloud "Web application" client. |
 | `GOOGLE_CLIENT_SECRET` | sign-in | That client's secret. |
 | `SESSION_SECRET` | sign-in | At least 32 random characters (`openssl rand -base64 48`). Signs the session cookie. Changing it signs everyone out. |
-| `PUBLIC_URL` | sign-in | The site's address with no path, for example `https://gtm-backlog.leandrive.workers.dev`. The redirect URI is `${PUBLIC_URL}/auth/google/callback`. It must be `https`, except for localhost. |
+| `PUBLIC_URL` | sign-in | The site's address with no path, for example `https://backlog.leandrive.io`. The redirect URI is `${PUBLIC_URL}/auth/google/callback`. It must be `https`, except for localhost. |
 | `ALLOWED_EMAILS` | sign-in | Comma list of Google addresses that may enter, for example `me@example.com,ana@example.com`. Case-insensitive. |
 | `ALLOWED_DOMAIN` | sign-in | A domain whose every address may enter, for example `example.com` (exact match: subdomains and look-alikes do not count). The account must also be a Google Workspace account of that domain (Google's `hd` claim), so a personal Google account that once used a work address does not count. Use it alone or together with `ALLOWED_EMAILS` (the way in for addresses outside Workspace); at least one of the two is required. |
 | `WRITE_KEY` | scripts | Optional. A request with the header `x-write-key: <key>` and an `x-actor` name reaches the real space without a browser session. A wrong key is refused, never sent to the demo. |
@@ -79,7 +79,7 @@ Sign-in turns on only when `DATABASE_URL`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SE
 **Set up Google sign-in.** In Google Cloud Console, create an OAuth client of type "Web application" (APIs and Services, Credentials) and add this under Authorized redirect URIs. For the live site that is exactly:
 
 ```
-https://gtm-backlog.leandrive.workers.dev/auth/google/callback
+https://backlog.leandrive.io/auth/google/callback
 ```
 
 Add `http://localhost:8921/auth/google/callback` as well to try it locally with `PORT=8921 PUBLIC_URL=http://localhost:8921` (the server listens on 8787 unless `PORT` is set). The scopes are `openid email profile`. The server uses the authorization code flow with PKCE (S256), `state` and `nonce`, and accepts an ID token only if its RS256 signature matches Google's published keys and its issuer, audience, expiry and nonce check out and the email is verified. Then the address must be on the allowlist, and is checked again on every request, so removing one from `ALLOWED_EMAILS` locks that person out as soon as the server restarts with the new list.
