@@ -5,6 +5,10 @@ compatibility_flags = ["nodejs_compat"]
 account_id = "7752fe02eab8c88caa4d0b357685751f"
 workers_dev = true
 
+# BL-156: serve the Worker at backlog.leandrive.io. Wrangler creates the DNS record and certificate (leandrive.io is an Active zone in this
+# account). workers.dev stays on as the rollback address.
+routes = [{ pattern = "backlog.leandrive.io", custom_domain = true }]
+
 # The built app (vite build -> dist). Every request runs the Worker first: pages need the sign-in check,
 # built files under /assets are handed straight back to the asset store.
 [assets]
@@ -25,7 +29,7 @@ fallthrough = true
 
 # The site address: Google's redirect URI is PUBLIC_URL + /auth/google/callback.
 [vars]
-PUBLIC_URL = "https://gtm-backlog.leandrive.workers.dev"
+PUBLIC_URL = "https://backlog.leandrive.io"
 
 # Secrets, set with `wrangler secret put <NAME>` (README, Deploy to Cloudflare):
 # DEMO_DATABASE_URL, DATABASE_URL, GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, SESSION_SECRET,
