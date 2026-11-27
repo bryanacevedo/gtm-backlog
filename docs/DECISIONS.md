@@ -89,7 +89,7 @@ Superseded in part (2026-11-18): on the Worker the demo resets only at night, so
 ## 15. Hosted on Cloudflare Workers plus Supabase, the demo in its own schema and role (2026-11-18)
 
 **Decision:** the site moves from Render to a Cloudflare Worker (`gtm-backlog.leandrive.workers.dev`), serving both spaces through the same `createHosted` code as `--hosted`. The demo is no longer PGlite inside the server: it lives in the `demo` schema of the same Supabase database, reached only through the `backlog_demo` role (search path `demo`, no rights on `public`, at most 10 connections). The real backlog stays in `public`. The cron at 06:00 UTC migrates both, reloads the sample into the demo and reads the real database once. Render is left as it is until Bryan retires it.
-2026-11-18: Render retired; the service was suspended at Bryan's word and nothing deploys from `render.yaml`.
+2026-11-18: Render retired; the service was suspended at Bryan's word. 2026-11-27: the service was deleted and `render.yaml` was removed from the repository.
 **Rejected:** PGlite inside the Worker (about 900 MB to create a data folder against a 128 MB Worker); a second Supabase project or a Neon database for the demo (a new resource on another account for a few kilobytes of sample data); one connection per request (six pipelined reads stalled 20 s through the Supabase pooler, measured).
 **Why:** Bryan decided Workers plus Supabase on 2026-11-15. A role with no rights on the real tables means a wrong search path or a bug in the nightly reset is refused by Postgres ("permission denied", checked on the live database) instead of wiping the real backlog. The demo now resets only at night, so the notice says "until the nightly reset".
 
