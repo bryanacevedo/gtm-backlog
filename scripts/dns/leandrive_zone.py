@@ -21,8 +21,9 @@ API = "https://api.cloudflare.com/client/v4"
 def fqdn(name): return ZONE if name == "@" else f"{name}.{ZONE}"
 def txt(v): return "".join(v.split('"')[1::2]) if '"' in v else v
 def dig(server, name, typ):
-    out = subprocess.run(["dig", "+norecurse" if server.startswith("ns") or "." in server and not server[0].isdigit() else "+recurse", "+short", f"@{server}", name, typ],
-                         capture_output=True, text=True, timeout=20).stdout
+    """Authoritative servers (GoDaddy, Cloudflare) are asked without recursion; public resolvers (an IP address) with it."""
+    flag = "+recurse" if server[0].isdigit() else "+norecurse"
+    out = subprocess.run(["dig", flag, "+short", f"@{server}", name, typ], capture_output=True, text=True, timeout=20).stdout
     return [l.strip() for l in out.splitlines() if l.strip()]
 
 
@@ -49,9 +50,6 @@ def compare(servers):
     for (typ, name), values in sorted(want().items()):
         for s in servers:
             g = got(s, typ, name)
-            if typ in ("A", "CNAME") and name != ZONE and typ == "CNAME":
-                # a CNAME query returns the CNAME itself; fine
-                pass
             ok = g == values
             bad += not ok
             print(("ok   " if ok else "DIFF ") + f"{typ:5} {name:34} @{s}" + ("" if ok else f"\n       want {sorted(values)}\n       got  {sorted(g)}"))
@@ -72,28 +70,40 @@ def zone():
     return d["result"][0]
 
 
+def norm(e):
+    """One comparable value for a Cloudflare record: TXT quotes and 255-byte splits removed, MX with its priority."""
+    c = e["content"]
+    if e["type"] == "TXT": c = txt(c) if '"' in c else c
+    if e["type"] == "MX": return f"{e['priority']} {c.rstrip('.')}"
+    return c.rstrip(".")
+
+
 def apply():
     z = zone(); zid = z["id"]
     print("zone", z["status"], "nameservers:", ", ".join(z["name_servers"]))
-    existing = cf("GET", f"/zones/{zid}/dns_records?per_page=200")["result"]
+    existing = cf("GET", f"/zones/{zid}/dns_records?per_page=500")["result"]
     for r in PLAN["records"]:
-        name = fqdn(r["name"]); payload = {"type": r["type"], "name": name, "content": r["content"], "ttl": 1}
-        if r["type"] in ("A", "CNAME"): payload["proxied"] = False
-        if r["type"] == "MX": payload["priority"] = r["priority"]
-        match = [e for e in existing if e["type"] == r["type"] and e["name"] == name and (r["type"] not in ("MX", "TXT", "A") or e["content"].strip('"') == r["content"])]
-        if match:
-            e = match[0]
-            if r["type"] in ("A", "CNAME") and e.get("proxied"):
-                print("fix  ", r["type"], name, "proxied -> DNS only"); out = cf("PATCH", f"/zones/{zid}/dns_records/{e['id']}", {"proxied": False})
-            else: print("same ", r["type"], name); continue
+        name = fqdn(r["name"]); t = r["type"]
+        value = f"{r['priority']} {r['content']}" if t == "MX" else r["content"]
+        payload = {"type": t, "name": name, "content": r["content"], "ttl": 1}
+        if t in ("A", "CNAME"): payload["proxied"] = False
+        if t == "MX": payload["priority"] = r["priority"]
+        here = [e for e in existing if e["type"] == t and e["name"] == name]
+        exact = [e for e in here if norm(e) == value]
+        if exact:
+            e = exact[0]
+            if t in ("A", "CNAME") and e.get("proxied"):
+                print("fix  ", t, name, "proxied -> DNS only"); out = cf("PATCH", f"/zones/{zid}/dns_records/{e['id']}", {"proxied": False})
+            else: print("same ", t, name, value[:40]); continue
+        elif t in ("A", "CNAME") and len(here) == 1:  # one record of a single-valued type with the wrong content: correct it
+            print("fix  ", t, name, "content", here[0]["content"], "->", r["content"]); out = cf("PUT", f"/zones/{zid}/dns_records/{here[0]['id']}", payload)
         else:
-            same_name = [e for e in existing if e["type"] == r["type"] and e["name"] == name and r["type"] in ("CNAME",)]
-            if same_name: print("fix  ", r["type"], name, "content"); out = cf("PUT", f"/zones/{zid}/dns_records/{same_name[0]['id']}", payload)
-            else: print("add  ", r["type"], name); out = cf("POST", f"/zones/{zid}/dns_records", payload)
-        if not out.get("success"): sys.exit(f"FAILED {r['type']} {name}: {out.get('errors')}")
-    extra = [(e["type"], e["name"], e["content"][:40]) for e in cf("GET", f"/zones/{zid}/dns_records?per_page=200")["result"]
-             if (e["type"], e["name"]) not in {(r["type"], fqdn(r["name"])) for r in PLAN["records"]}]
-    print("records in Cloudflare that are not in the plan (left alone):", extra or "none")
+            print("add  ", t, name, value[:40]); out = cf("POST", f"/zones/{zid}/dns_records", payload)
+        if not out.get("success"): sys.exit(f"FAILED {t} {name}: {out.get('errors')}")
+    plan_vals = {(r["type"], fqdn(r["name"]), f"{r['priority']} {r['content']}" if r["type"] == "MX" else r["content"]) for r in PLAN["records"]}
+    extra = [(e["type"], e["name"], norm(e)[:50]) for e in cf("GET", f"/zones/{zid}/dns_records?per_page=500")["result"]
+             if (e["type"], e["name"], norm(e)) not in plan_vals]
+    print("records in Cloudflare that are NOT in the plan (never deleted here; delete by hand if they are stray, e.g. a second SPF or a stale MX):", extra or "none")
 
 
 def main(cmd):
