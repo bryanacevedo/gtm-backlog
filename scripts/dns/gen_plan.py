@@ -10,7 +10,7 @@ def txt(v):  # '"a" "b"' -> 'ab' (one TXT value; Cloudflare re-splits at 255 byt
     return "".join(p for p in v.split('"')[1::2])
 recs = []
 for v in dig("leandrive.io", "A"): recs.append({"type": "A", "name": "@", "content": v, "proxied": False})
-for h in ("www", "dash", "pay"):  # pay = GoDaddy Pay Links, found in certificate transparency, not by guessing
+for h in ("www", "dash", "pay", "62036435"):  # pay: GoDaddy Pay Links (certificate logs); 62036435: Google verification CNAME, only visible in the GoDaddy DNS list
     for v in dig(f"{h}.leandrive.io", "CNAME"): recs.append({"type": "CNAME", "name": h, "content": v.rstrip("."), "proxied": False})
 for v in dig("leandrive.io", "MX"):
     p, host = v.split(); recs.append({"type": "MX", "name": "@", "content": host.rstrip("."), "priority": int(p)})

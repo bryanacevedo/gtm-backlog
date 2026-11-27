@@ -6,7 +6,7 @@ Status 2026-11-27: prepared and goldfish-reviewed, nothing live changed. GoDaddy
 Mail for bryan@leandrive.io (Google Workspace), the Vercel sites leandrive.io, www and dash, and the GoDaddy Pay Links host pay.
 
 ## The record set the Cloudflare zone must hold
-Source of truth: `docs/leandrive-io-dns.json`, generated from GoDaddy's own nameservers (ns11/ns12.domaincontrol.com) by `scripts/dns/gen_plan.py` on 2026-11-27, 13 records. Every record is DNS only (grey cloud); TTL Auto.
+Source of truth: `docs/leandrive-io-dns.json`, generated from GoDaddy's own nameservers (ns11/ns12.domaincontrol.com) by `scripts/dns/gen_plan.py` on 2026-11-27, 14 records. Every record is DNS only (grey cloud); TTL Auto.
 
 | Type | Name | Value | Why |
 |---|---|---|---|
@@ -14,6 +14,7 @@ Source of truth: `docs/leandrive-io-dns.json`, generated from GoDaddy's own name
 | CNAME | www | cname.vercel-dns.com | Vercel |
 | CNAME | dash | cname.vercel-dns.com | Vercel (dash.leandrive.io answers 401, by design) |
 | CNAME | pay | paylinks.commerce.godaddy.com | GoDaddy Pay Links (found in certificate logs, not by guessing) |
+| CNAME | 62036435 | google.com | Google verification CNAME; only visible in GoDaddy's DNS list, no probing finds a random label |
 | MX | @ | 1 aspmx.l.google.com; 5 alt1.aspmx.l.google.com; 5 alt2.aspmx.l.google.com; 10 alt3.aspmx.l.google.com; 10 alt4.aspmx.l.google.com | Google mail |
 | TXT | @ | v=spf1 include:_spf.google.com ~all | SPF |
 | TXT | @ | google-site-verification=pg7hPwKAhazuVSIaVm-b-DaCCFGQyPed7gMMQVMN28Y | Google verification |
@@ -43,3 +44,6 @@ Do not click Cloudflare's Email Routing onboarding (it rewrites the MX records).
 
 ## Sign-in after the move
 `PUBLIC_URL` is one value, so after the cutover the Google sign-in works on backlog.leandrive.io and the real space on workers.dev stops signing in (the demo there stays open; script writes with WRITE_KEY still work on both hosts).
+
+## Done on 2026-11-27 (with Bryan's go, in his Chrome)
+Cloudflare zone created (Free), 14 records in place, all DNS only, `leandrive_zone.py cf` ok on both Cloudflare nameservers (ara, rocky). The API token has no DNS rights (`apply` cannot be used; the dashboard was). Open: GoDaddy nameserver Save needs Bryan's authenticator code; Google redirect URI needs the leandrive.io Google account sign-in.

@@ -61,7 +61,7 @@ details .body{padding:0 0 16px}
   <h1>Three steps for you, in this order</h1>
   <p class="lede">Mail and your sites stay up the whole time. Nothing has been changed yet; I have only prepared and checked.</p>
 
-  <p class="big">13 records</p>
+  <p class="big">14 records</p>
   <p class="sub">copied from GoDaddy's own answers: mail (5 MX, SPF, DKIM, DMARC, Google check), Vercel (leandrive.io, www, dash), GoDaddy Pay Links (pay)</p>
 
   <h2>Your steps</h2>
@@ -86,7 +86,7 @@ details .body{padding:0 0 16px}
         <p class="title">I fill and prove the records</p>
         <span class="who me">Claude</span> <span class="time">about 5 minutes after you say "added"</span>
         <ul class="do">
-          <li>I put the 13 records in, all set to DNS only (grey cloud)</li>
+          <li>I put the 14 records in, all set to DNS only (grey cloud)</li>
           <li>I ask Cloudflare's own servers for every record and compare with GoDaddy. I send you the result and the two nameserver names for step 4</li>
         </ul>
       </div>
@@ -134,7 +134,7 @@ details .body{padding:0 0 16px}
   <ul class="ok">
     <li><b>Mail:</b> a message to bryan@leandrive.io arrives, and one you send passes SPF and DKIM (I show you the headers)</li>
     <li><b>Sites:</b> leandrive.io, www and dash.leandrive.io answer as before; pay.leandrive.io still reaches GoDaddy Pay Links</li>
-    <li><b>Records:</b> 1.1.1.1 and 8.8.8.8 return the same 13 answers as GoDaddy did</li>
+    <li><b>Records:</b> 1.1.1.1 and 8.8.8.8 return the same 14 answers as GoDaddy did</li>
     <li><b>Backlog:</b> https://backlog.leandrive.io loads, Google sign-in works, writes with the key work</li>
   </ul>
 
@@ -156,7 +156,7 @@ details .body{padding:0 0 16px}
 
   <h2>The records</h2>
   <details>
-    <summary>All 13, as Cloudflare will hold them</summary>
+    <summary>All 14, as Cloudflare will hold them</summary>
     <div class="body">
       <table class="ledger">
         <tr><th>Type</th><th>Name</th><th>Value</th></tr>
@@ -164,6 +164,7 @@ details .body{padding:0 0 16px}
         <tr><td>CNAME</td><td>www</td><td>cname.vercel-dns.com</td></tr>
         <tr><td>CNAME</td><td>dash</td><td>cname.vercel-dns.com</td></tr>
         <tr><td>CNAME</td><td>pay</td><td>paylinks.commerce.godaddy.com</td></tr>
+        <tr><td>CNAME</td><td>62036435</td><td>google.com (Google verification)</td></tr>
         <tr><td>MX</td><td>@</td><td>1 aspmx.l.google.com</td></tr>
         <tr><td>MX</td><td>@</td><td>5 alt1.aspmx.l.google.com</td></tr>
         <tr><td>MX</td><td>@</td><td>5 alt2.aspmx.l.google.com</td></tr>

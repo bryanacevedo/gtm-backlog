@@ -10,12 +10,15 @@
   leandrive_zone.py after           after the change: ask public resolvers (1.1.1.1, 8.8.8.8) and compare with the plan.
 
 Exit code 0 only when every record matches. Nothing here changes GoDaddy."""
-import json, os, subprocess, sys, urllib.request, urllib.error
+import json, os, ssl, subprocess, sys, urllib.request, urllib.error
 from pathlib import Path
 
 PLAN = json.loads((Path(__file__).resolve().parents[2] / "docs" / "leandrive-io-dns.json").read_text())
 ZONE = PLAN["zone"]
 API = "https://api.cloudflare.com/client/v4"
+try:  # python.org builds ship without the system CA list: use certifi, else the macOS bundle (as state_check.py does)
+    import certifi; SSL = ssl.create_default_context(cafile=certifi.where())
+except ImportError: SSL = ssl.create_default_context(cafile="/etc/ssl/cert.pem")
 
 
 def fqdn(name): return ZONE if name == "@" else f"{name}.{ZONE}"
@@ -60,7 +63,7 @@ def cf(method, path, body=None):
     req = urllib.request.Request(API + path, method=method, headers={"Authorization": f"Bearer {os.environ['CLOUDFLARE_API_TOKEN']}", "Content-Type": "application/json"},
                                  data=json.dumps(body).encode() if body is not None else None)
     try:
-        with urllib.request.urlopen(req, timeout=30) as r: return json.load(r)
+        with urllib.request.urlopen(req, timeout=30, context=SSL) as r: return json.load(r)
     except urllib.error.HTTPError as e: return json.load(e)
 
 

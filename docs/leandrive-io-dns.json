@@ -27,6 +27,12 @@
       "proxied": false
     },
     {
+      "type": "CNAME",
+      "name": "62036435",
+      "content": "google.com",
+      "proxied": false
+    },
+    {
       "type": "MX",
       "name": "@",
       "content": "aspmx.l.google.com",
