@@ -28,6 +28,9 @@ export function ItemPage({ id, shared }: { id: string; shared: Shared }) {
     if (p) shared.requestMove(p); else moveItem(item.id, to);
   };
 
+  const filesOn = useFilesOn();
+  const hasFiles = useStore((s) => (s.data?.attachments ?? []).some((a) => a.item_id === item?.id));
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (isTyping(e.target) || e.metaKey || e.ctrlKey || e.altKey || document.querySelector(".scrim") || !item) return;
@@ -47,8 +50,6 @@ export function ItemPage({ id, shared }: { id: string; shared: Shared }) {
   const links = data.workLinks.filter((l) => l.item_id === item.id);
   // Building and live items read the problem, the work and the results in one column; once it is live the results come first.
   const showWork = hasWork(item);
-  const filesOn = useFilesOn();
-  const hasFiles = useStore((s) => (s.data?.attachments ?? []).some((a) => a.item_id === item.id));
   const resultsFirst = item.stage !== "building";
   const events = data.events.filter((e) => e.item_id === item.id);
   const silent = isSilent(item, log, now);

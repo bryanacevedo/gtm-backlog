@@ -292,12 +292,14 @@ export async function uploadFile(itemId: string, file: File): Promise<string | n
     const json = (await res.json().catch(() => ({}))) as { attachment?: Attachment; error?: string };
     if (!res.ok || !json.attachment) return json.error ?? `The backlog answered ${res.status}.`;
     if (state.data) set({ data: { ...state.data, attachments: [...(state.data.attachments ?? []), json.attachment] } });
-    refreshEvents();
     return null;
   } catch (e) {
     return (e as Error).message;
   }
 }
+
+/** Reads the activity again once a batch of uploads is done (one refresh, so an older answer cannot land after a newer one). */
+export const refreshAfterUploads = () => refreshEvents();
 
 export async function removeFile(file: Attachment): Promise<boolean> {
   const before = state.data?.attachments ?? [];

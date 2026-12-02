@@ -171,3 +171,24 @@ describe("attachments in the demo", () => {
     expect((await db.query("SELECT 1 FROM attachments")).length).toBe(0);
   });
 });
+
+describe("review fixes", () => {
+  it("offers a stored file under the extension its bytes call for", async () => {
+    const { nameFor } = await import("../src/shared/attachments");
+    expect(nameFor("x.html", "image/png")).toBe("x.png");
+    expect(nameFor("photo.jpeg", "image/jpeg")).toBe("photo.jpeg");
+    expect(nameFor("noext", "application/pdf")).toBe("noext.pdf");
+    expect(nameFor("t.csv", "text/csv; charset=utf-8")).toBe("t.csv");
+  });
+  it("loads the real state before migration 0006 has run, and only when files are on", async () => {
+    const old = await pglite();
+    await migrate(old, allMigrations().filter((m) => !m.name.startsWith("0006")));
+    const on = createApp(() => old, { demo: false, files: memoryStore() });
+    const res = await on.request("/api/state");
+    expect(res.status).toBe(200);
+    expect(((await res.json()) as { attachments: unknown[] }).attachments).toEqual([]);
+    const off = createApp(() => old, { demo: false });
+    expect(((await (await off.request("/api/state")).json()) as Record<string, unknown>)).not.toHaveProperty("attachments");
+    await old.close();
+  });
+});

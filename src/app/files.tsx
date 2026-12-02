@@ -2,7 +2,7 @@
 
 import { useRef, useState } from "react";
 import { ACCEPT, ALLOWED_WORDS, MAX_FILES_PER_CARD, MAX_FILE_BYTES, isInline, prettySize, type Attachment } from "../shared/attachments";
-import { removeFile, uploadFile, useStore } from "./store";
+import { refreshAfterUploads, removeFile, uploadFile, useStore } from "./store";
 import { Icon } from "./ui";
 
 /** True when this install can hold files for the person looking: the real space, with a file store behind it. */
@@ -72,6 +72,7 @@ export function FilesSection({ itemId }: { itemId: string }) {
       const e = checkPick(have, f) ?? (await uploadFile(itemId, f));
       if (e) bad.push(e); else have++;
     }
+    refreshAfterUploads();
     if (bad.length) setErr(bad.join(" "));
     setBusy(false);
     if (input.current) input.current.value = "";
@@ -94,7 +95,7 @@ export function FilesSection({ itemId }: { itemId: string }) {
                 <a className="t" href={`/api/attachments/${f.id}`} target="_blank" rel="noreferrer">{f.name}</a>
                 <span className="d">{prettySize(f.size)}</span>
               </span>
-              <button className="btn icon att-x" type="button" aria-label={`Remove ${f.name}`} onClick={() => void removeFile(f)}><Icon.close /></button>
+              <button className="btn icon att-x" type="button" aria-label={`Remove ${f.name}`} onClick={() => { if (window.confirm(`Delete ${f.name}? The file is removed for good.`)) void removeFile(f); }}><Icon.close /></button>
             </li>
           ))}
         </ul>

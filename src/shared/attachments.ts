@@ -65,4 +65,14 @@ export function sniff(bytes: Uint8Array, name: string): { type: string } | { err
   return { error: `That kind of file is not allowed here. Allowed: ${ALLOWED_WORDS}.` };
 }
 
+/** The name a stored file is offered under: its own name with the extension its bytes call for, so a PNG called x.html never saves as a web page. */
+export function nameFor(name: string, type: string): string {
+  const want: Record<string, string[]> = { "image/jpeg": ["jpg", "jpeg"], "image/png": ["png"], "image/gif": ["gif"], "image/webp": ["webp"], "image/heic": ["heic"], "image/heif": ["heif", "heic"], "application/pdf": ["pdf"] };
+  for (const [k, v] of Object.entries(OOXML)) want[v] = [k];
+  const ok = want[type];
+  if (!ok) return name; // text kinds were already matched to their extension
+  const e = extOf(name);
+  return ok.includes(e) ? name : `${e ? name.slice(0, -(e.length + 1)) : name}.${ok[0]}`;
+}
+
 export const prettySize = (n: number) => (n < 1024 ? `${n} B` : n < 1024 * 1024 ? `${Math.round(n / 1024)} KB` : `${(n / 1024 / 1024).toFixed(1)} MB`);

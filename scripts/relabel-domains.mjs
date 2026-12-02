@@ -24,6 +24,7 @@ const ACTOR = "script: relabel-domains";
 try {
   const restore = flag("--restore");
   if (restore) {
+    if (restore === true || !existsSync(restore)) { console.error("--restore needs the path of a backup file."); process.exit(1); }
     const backup = JSON.parse(readFileSync(restore, "utf8"));
     // Only a card still on the domain this script gave it goes back; a card changed by hand since keeps his change.
     let n = 0; const kept = [];
@@ -42,7 +43,7 @@ try {
   } else {
     const apply = args.includes("--apply");
     if (!apply) await sql`SET default_transaction_read_only = on`;
-    const rows = await sql`SELECT id, team FROM items ORDER BY id`;
+    const rows = await sql`SELECT id, team FROM items ORDER BY id`; // the write below re-checks each card, so a hand edit in between is never overwritten
     const unmapped = rows.filter((r) => !mapping[r.id]);
     const stale = Object.keys(mapping).filter((id) => !rows.some((r) => r.id === id));
     const changes = rows.filter((r) => mapping[r.id] && mapping[r.id] !== r.team);
@@ -56,13 +57,16 @@ try {
       if (!file || file === true) { console.error("--apply needs --backup <file>."); process.exit(1); }
       if (existsSync(file)) { console.error(`${file} exists; pick a new name so a backup is never overwritten.`); process.exit(1); }
       writeFileSync(file, JSON.stringify(Object.fromEntries(rows.map((r) => [r.id, r.team])), null, 1), { flag: "wx" });
+      const skipped = [];
       await sql.begin(async (t) => {
         for (const r of changes) {
-          await t`UPDATE items SET team = ${mapping[r.id]} WHERE id = ${r.id}`;
+          const done = await t`UPDATE items SET team = ${mapping[r.id]} WHERE id = ${r.id} AND team = ${r.team} RETURNING id`;
+          if (!done.length) { skipped.push(r.id); continue; }
           await t`INSERT INTO events (id, item_id, actor, kind, detail) VALUES (${"ev_" + crypto.randomUUID().replace(/-/g, "").slice(0, 12)}, ${r.id}, ${ACTOR}, 'edited', ${`Changed team: ${r.team} to ${mapping[r.id]}`})`;
         }
       });
-      console.log(`Updated ${changes.length} cards. Backup: ${file}`);
+      console.log(`Updated ${changes.length - skipped.length} cards. Backup: ${file}`);
+      if (skipped.length) console.log("Changed by hand since the read, left alone (rerun to see them):", skipped.join(", "));
     } else {
       for (const r of changes) console.log(`${r.id}: ${r.team} -> ${mapping[r.id]}`);
     }

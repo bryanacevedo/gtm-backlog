@@ -3,7 +3,7 @@
 
 import { useState } from "react";
 import { TOUCHES, cap, type Item, type Stage } from "../shared/domain";
-import { createItem, moveItem, toast, uploadFile, useStore } from "./store";
+import { createItem, moveItem, refreshAfterUploads, toast, uploadFile, useStore } from "./store";
 import { FilePicker, useFilesOn } from "./files";
 import { Dialog, useVocab } from "./ui";
 
@@ -34,6 +34,7 @@ export function NewRequest({ onClose, onCreated }: { onClose: () => void; onCrea
         // The card exists first; each file then goes to it. A file that fails is named and can be added again on the card.
         const failed: string[] = [];
         for (const file of files) { const e = await uploadFile(item.id, file); if (e) failed.push(`${file.name}: ${e}`); }
+        if (files.length) refreshAfterUploads();
         if (failed.length) toast(`The request was added, but ${failed.length === 1 ? "a file" : `${failed.length} files`} did not attach. ${failed.join(" ")} Add ${failed.length === 1 ? "it" : "them"} again on the card.`, "error");
         onCreated(item);
       }

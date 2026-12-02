@@ -15,7 +15,7 @@ import { DEFAULT_ACCENT, accentError, checkPhoto, checkSetting, normalizeHex, SE
 import { DEFAULT_MODEL, PROMPT_VERSION, PROPOSAL_COLS, loadExamples, makeClient, proposeWithClaude, saveProposal, standIn, type ScoringClient } from "./scoring.ts";
 import type { Proposal } from "../shared/scoring.ts";
 import { CHECK_SQL } from "../shared/checks.ts";
-import { ALLOWED_WORDS, MAX_FILES_PER_CARD, MAX_FILE_BYTES, MAX_TOTAL_BYTES, cleanName, isInline, sniff, type Attachment } from "../shared/attachments.ts";
+import { ALLOWED_WORDS, MAX_FILES_PER_CARD, MAX_FILE_BYTES, MAX_TOTAL_BYTES, cleanName, isInline, nameFor, sniff, type Attachment } from "../shared/attachments.ts";
 import type { BlobStore } from "./files.ts";
 import { kindWord, parseWorkLink, readPullRequest, type WorkLink } from "../shared/work.ts";
 
@@ -207,7 +207,8 @@ export function createApp(getDb: () => Db | Promise<Db>, cfg: AppConfig) {
       readSettings(db, rows),
       readPhotos(db, rows),
       // The demo stores no files, so it is never asked (and its payload stays as it was).
-      demo ? Promise.resolve(undefined) : q<Attachment>(`SELECT ${ATT_COLS} FROM attachments ORDER BY created_at`),
+      // Not asked while files are off, and a database that has not run migration 0006 yet answers with none instead of failing the load.
+      demo || !cfg.files ? Promise.resolve(undefined) : q<Attachment>(`SELECT ${ATT_COLS} FROM attachments ORDER BY created_at`).catch((e) => { if (/attachments/.test(String((e as Error).message)) && /does not exist/.test(String((e as Error).message))) return []; throw e; }),
     ]);
     const total = performance.now() - t0;
     c.header("Server-Timing", [`total;dur=${total.toFixed(1)}`, `queries;desc="${spans.length}"`, ...spans.map((s, i) => `q${i + 1}-${s.name};dur=${s.ms.toFixed(1)}`)].join(", "));
@@ -459,21 +460,23 @@ export function createApp(getDb: () => Db | Promise<Db>, cfg: AppConfig) {
   app.put("/api/items/:id/attachments", async (c) => {
     const off = noFiles(c);
     if (off) return off;
-    const name = cleanName(c.req.query("name") ?? "");
-    if (!name) return bad("The file has no name.");
+    const given = cleanName(c.req.query("name") ?? "");
+    if (!given) return bad("The file has no name.");
     const declared = Number(c.req.header("content-length") ?? NaN);
     if (!Number.isFinite(declared)) return bad("Send the file with its size.", 411);
     if (declared > MAX_FILE_BYTES) return bad(`That file is over ${MAX_FILE_BYTES / 1024 / 1024} MB.`, 413);
     const bytes = new Uint8Array(await c.req.arrayBuffer());
     if (bytes.byteLength > MAX_FILE_BYTES) return bad(`That file is over ${MAX_FILE_BYTES / 1024 / 1024} MB.`, 413);
-    const kind = sniff(bytes, name);
+    const kind = sniff(bytes, given);
     if ("error" in kind) return bad(kind.error, 415);
+    const name = nameFor(given, kind.type);
     const actor = c.get("actor"), db = dbOf(c), id = newId("att"), key = `att_${crypto.randomUUID().replace(/-/g, "")}`;
     const files = cfg.files!;
     await files.put(key, bytes);
     try {
       const result = await db.tx(async (q) => {
-        const item = await one(q, c.req.param("id"));
+        const [locked] = await q<{ id: string }>("SELECT id FROM items WHERE id = $1 FOR UPDATE", [c.req.param("id")]); // one upload at a time per card, so the limits hold
+        const item = locked && (await one(q, locked.id));
         if (!item) return { error: bad("That item no longer exists.", 404) };
         const [t] = await q<{ n: number; total: number }>("SELECT count(*)::int AS n, coalesce(sum(size), 0)::bigint AS total FROM attachments");
         const [mine] = await q<{ n: number }>("SELECT count(*)::int AS n FROM attachments WHERE item_id = $1", [item.id]);
@@ -504,8 +507,8 @@ export function createApp(getDb: () => Db | Promise<Db>, cfg: AppConfig) {
     const inline = isInline(row.content_type);
     return new Response(body as BodyInit, { headers: {
       "content-type": row.content_type, "content-length": String(row.size),
-      "content-disposition": `${inline ? "inline" : "attachment"}; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(row.name)}`,
-      "x-content-type-options": "nosniff", "content-security-policy": "default-src 'none'; sandbox", "cache-control": "private, no-store",
+      "content-disposition": `${inline ? "inline" : "attachment"}; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(row.name).replace(/['()*]/g, (ch) => "%" + ch.charCodeAt(0).toString(16).toUpperCase())}`,
+      "x-content-type-options": "nosniff", "content-security-policy": "sandbox", "cache-control": "private, no-store",
     } });
   });
 
