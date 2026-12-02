@@ -21,7 +21,8 @@ export const DOMAINS = ["Desks", "GTM Backlog", "Job search", "Leandrive", "Port
 export interface Vocab { one: string; many: string; list: readonly string[] }
 export const TEAM_VOCAB: Vocab = { one: "team", many: "teams", list: TEAMS };
 export const DOMAIN_VOCAB: Vocab = { one: "domain", many: "domains", list: DOMAINS };
-export const vocabFor = (demo: boolean): Vocab => (demo ? TEAM_VOCAB : DOMAIN_VOCAB);
+/** The real space's list is his own: the stored one when he has edited it, else the starting list. The demo's is fixed. */
+export const vocabFor = (demo: boolean, stored?: readonly string[] | null): Vocab => (demo ? TEAM_VOCAB : stored?.length ? { ...DOMAIN_VOCAB, list: stored } : DOMAIN_VOCAB);
 export const cap = (w: string) => w[0].toUpperCase() + w.slice(1);
 
 /** The groups to offer: the space's own list in its order, then any other value that already has an item (a real card not yet relabelled). */
@@ -32,7 +33,17 @@ export function teamsOf(items: { team: string }[], base: readonly string[] = TEA
 
 /** What a request touches. Used to explain impact, not to compute it. */
 export const TOUCHES = ["pipeline", "meetings", "data quality", "speed", "reporting"] as const;
-export type Touch = (typeof TOUCHES)[number];
+export type Touch = string;
+
+/** What the real backlog's touches start as (Bryan, 2026-12-02). The values his cards already carry (systems such as Events Desk) stay valid and are offered too. */
+export const REAL_TOUCHES = ["Revenue", "Time saved", "Visibility", "Reliability", "Learning"] as const;
+
+/** The touches to offer: the space's list (stored, else its starting list), then any other value a card already carries. */
+export function touchesOf(items: { touches: string[] }[], demo: boolean, stored?: readonly string[] | null): string[] {
+  const base: readonly string[] = demo ? TOUCHES : stored ?? REAL_TOUCHES;
+  const extra = [...new Set(items.flatMap((i) => i.touches))].filter((t) => !base.includes(t)).sort((a, b) => a.localeCompare(b));
+  return [...base, ...extra];
+}
 
 export const CONFIDENCE = [50, 80, 100] as const;
 export type Confidence = (typeof CONFIDENCE)[number];

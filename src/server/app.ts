@@ -8,10 +8,10 @@ import { Hono, type Context } from "hono";
 import type { Db } from "./db.ts";
 import { safeEqual } from "./safe.ts";
 import {
-  TOUCHES, canLogResults, vocabFor, label, moveError, validateInputs,
+  REAL_TOUCHES, TOUCHES, canLogResults, vocabFor, label, moveError, validateInputs,
   type EventRow, type Item, type ShipLogEntry, type Stage,
 } from "../shared/domain.ts";
-import { DEFAULT_ACCENT, accentError, checkPhoto, checkSetting, normalizeHex, SETTING_KEYS, type SettingKey, type Settings } from "../shared/settings.ts";
+import { DEFAULT_ACCENT, LIST_KEYS, accentError, checkList, checkPhoto, checkSetting, normalizeHex, SETTING_KEYS, type ListKey, type SettingKey, type Settings } from "../shared/settings.ts";
 import { DEFAULT_MODEL, PROMPT_VERSION, PROPOSAL_COLS, loadExamples, makeClient, proposeWithClaude, saveProposal, standIn, type ScoringClient } from "./scoring.ts";
 import type { Proposal } from "../shared/scoring.ts";
 import { CHECK_SQL } from "../shared/checks.ts";
@@ -108,7 +108,8 @@ export function createApp(getDb: () => Db | Promise<Db>, cfg: AppConfig) {
     const stored = Object.fromEntries((await rows).map((r) => [r.key, r.val]));
     const accent = normalizeHex(stored.accent);
     const obj = (v: unknown) => (v && typeof v === "object" && !Array.isArray(v) ? v : {});
-    return { accent: accent && !accentError(accent) ? accent : defaultAccent, team_colors: obj(stored.team_colors) as Record<string, string>, team_glyphs: obj(stored.team_glyphs) as Record<string, string | null> };
+    const list = (k: ListKey) => (Array.isArray(stored[k]) && (stored[k] as unknown[]).every((x) => typeof x === "string") ? { [k]: stored[k] as string[] } : {});
+    return { accent: accent && !accentError(accent) ? accent : defaultAccent, team_colors: obj(stored.team_colors) as Record<string, string>, team_glyphs: obj(stored.team_glyphs) as Record<string, string | null>, ...list("domains"), ...list("touches") };
   };
 
   /** Uploaded photos by person's name. The addresses they are stored under never leave the server. */
@@ -118,6 +119,15 @@ export function createApp(getDb: () => Db | Promise<Db>, cfg: AppConfig) {
     const out: Record<string, string> = {};
     if (val && typeof val === "object") for (const v of Object.values(val)) if (v && typeof v.name === "string" && typeof v.photo === "string" && "value" in checkPhoto(v.photo)) out[v.name] = v.photo;
     return out;
+  };
+
+  /** The touches a card may carry: the demo's fixed five; in the real space the stored list (else the starting one) plus any value a card
+      already carries, so editing a card never drops what it had. */
+  const touchList = async (db: Db, demo: boolean): Promise<string[]> => {
+    if (demo) return [...TOUCHES];
+    const stored = (await readSettings(db)).touches ?? [...REAL_TOUCHES];
+    const used = await db.query<{ t: string }>("SELECT DISTINCT unnest(touches) AS t FROM items");
+    return [...new Set([...stored, ...used.map((r) => r.t)])];
   };
 
   /* ------------------------------------------------------ proposed scores */
@@ -230,13 +240,14 @@ export function createApp(getDb: () => Db | Promise<Db>, cfg: AppConfig) {
     if (!title) return bad("Give the request a title.");
     if (!problem) return bad("Describe the problem in a sentence or two.");
     if (!requester) return bad("Say who is asking.");
-    const words = vocabFor(c.get("space").demo);
+    const demo = c.get("space").demo, db = dbOf(c);
+    const words = vocabFor(demo, demo ? null : (await readSettings(db)).domains);
     if (!words.list.includes(team)) return bad(words.one === "team" ? "Pick the team that is asking." : "Pick the domain this belongs to.");
-    const touches = Array.isArray(b.touches) ? b.touches.filter((t) => (TOUCHES as readonly unknown[]).includes(t)) : [];
+    const allowed = await touchList(db, demo);
+    const touches = Array.isArray(b.touches) ? b.touches.filter((t) => allowed.includes(t as string)) : [];
     const link = text(b.link) || null;
     if (link && !isUrl(link)) return bad("The link must start with http:// or https://.");
     const id = newId("bl"), actor = c.get("actor");
-    const db = dbOf(c);
     const item = await db.tx(async (q) => {
       await q("INSERT INTO items (id, title, problem, team, requester, touches, link) VALUES ($1, $2, $3, $4, $5, $6, $7)",
         [id, title, problem, team, requester, touches, link]);
@@ -279,12 +290,14 @@ export function createApp(getDb: () => Db | Promise<Db>, cfg: AppConfig) {
     if (invalid) return bad(invalid);
     for (const k of ["title", "problem", "requester"] as const) if (k in patch && !text(patch[k])) return bad(`The ${k} cannot be empty.`);
     if ("team" in patch) {
-      const words = vocabFor(c.get("space").demo);
+      const demo = c.get("space").demo;
+      const words = vocabFor(demo, demo ? null : (await readSettings(dbOf(c))).domains);
       if (!words.list.includes(String(patch.team))) return bad(`Pick one of the listed ${words.many}.`);
     }
     if ("touches" in patch) {
       if (!Array.isArray(patch.touches)) return bad("Touches is a list.");
-      patch.touches = patch.touches.filter((t) => (TOUCHES as readonly unknown[]).includes(t));
+      const allowed = await touchList(dbOf(c), c.get("space").demo);
+      patch.touches = patch.touches.filter((t) => allowed.includes(t as string));
     }
     for (const k of ["link", "system_url"] as const) if (patch[k] != null && !isUrl(patch[k])) return bad("Links must start with http:// or https://.");
     if (patch.target_date != null && !/^\d{4}-\d{2}-\d{2}$/.test(String(patch.target_date))) return bad("Use a date like 2026-12-01.");
@@ -535,16 +548,61 @@ export function createApp(getDb: () => Db | Promise<Db>, cfg: AppConfig) {
   app.put("/api/settings/:key", async (c) => {
     const key = c.req.param("key");
     const b = await c.req.json<Record<string, unknown>>().catch(() => ({} as Record<string, unknown>));
+    const isList = (LIST_KEYS as readonly string[]).includes(key);
+    if (isList && c.get("space").demo) return bad("The demo's lists are fixed.", 403);
     const checked = checkSetting(key, b.value);
     if ("error" in checked) return bad(checked.error, SETTING_KEYS.includes(key as SettingKey) ? 400 : 404);
     const actor = c.get("actor");
     const db = dbOf(c);
+    if (isList) {
+      // A value that cards still use stays in the list: rename it (which moves the cards) or move them first.
+      const was = ((await readSettings(db))[key as ListKey] ?? (key === "domains" ? [...vocabFor(false).list] : [...REAL_TOUCHES])).map((w) => w.toLowerCase());
+      const kept = new Set((checked.value as string[]).map((w) => w.toLowerCase()));
+      const used = key === "domains"
+        ? await db.query<{ w: string; n: number }>("SELECT team AS w, count(*)::int AS n FROM items GROUP BY team")
+        : await db.query<{ w: string; n: number }>("SELECT t AS w, count(*)::int AS n FROM items, unnest(touches) t GROUP BY t");
+      // Only a value that was in the list can be taken out of it; one a card carries that never was stays offered anyway.
+      const stuck = used.find((u) => was.includes(u.w.toLowerCase()) && !kept.has(u.w.toLowerCase()));
+      if (stuck) return bad(`${stuck.w} is used by ${stuck.n} card${stuck.n === 1 ? "" : "s"}. Rename it to move them, or move them first.`, 409);
+    }
     await db.tx(async (q) => {
       await q("INSERT INTO settings (key, value, updated_at) VALUES ($1, $2::text::jsonb, now()) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()", [key, JSON.stringify(checked.value)]);
-      await event(q, null, actor, "settings", key === "accent" ? `Set the accent colour to ${checked.value}` : key === "team_glyphs" ? "Changed the team glyphs" : "Changed the team colours");
+      await event(q, null, actor, "settings", key === "accent" ? `Set the accent colour to ${checked.value}` : key === "team_glyphs" ? "Changed the team glyphs" : key === "domains" ? "Changed the list of domains" : key === "touches" ? "Changed the list of touches" : "Changed the team colours");
     });
     dropSettings(db);
     return c.json({ key, value: checked.value, settings: await readSettings(db) });
+  });
+
+  /* Rename a domain or a touch: every card that carries it moves with it, and renaming onto a word already in the list merges the two.
+     Real space only. One transaction, one activity event per card. */
+  app.post("/api/lists/:kind/rename", async (c) => {
+    const kind = c.req.param("kind") as ListKey;
+    if (!(LIST_KEYS as readonly string[]).includes(kind)) return bad("No such list.", 404);
+    if (c.get("space").demo) return bad("The demo's lists are fixed.", 403);
+    const b = await c.req.json<Record<string, unknown>>().catch(() => ({} as Record<string, unknown>));
+    const from = text(b.from), checked = checkList(kind, [text(b.to)]);
+    if (!from) return bad("Say which one to rename.");
+    if ("error" in checked) return bad(checked.error);
+    const to = checked.value[0];
+    const actor = c.get("actor"), db = dbOf(c);
+    const result = await db.tx(async (q) => {
+      const rows = await q<{ key: string; val: unknown }>("SELECT key, value AS val FROM settings WHERE key = $1", [kind]);
+      const stored = Array.isArray(rows[0]?.val) ? (rows[0].val as string[]) : kind === "domains" ? [...vocabFor(false).list] : [...REAL_TOUCHES];
+      const used = kind === "domains" ? await q<{ w: string }>("SELECT DISTINCT team AS w FROM items") : await q<{ w: string }>("SELECT DISTINCT unnest(touches) AS w FROM items");
+      const have = [...new Set([...stored, ...used.map((u) => u.w)])];
+      if (!have.includes(from)) return { error: bad("That one is not in the list any more.", 404) };
+      const moved = kind === "domains"
+        ? await q<{ id: string }>("UPDATE items SET team = $2 WHERE team = $1 RETURNING id", [from, to])
+        : await q<{ id: string }>("UPDATE items SET touches = ARRAY(SELECT DISTINCT unnest(array_replace(touches, $1::text, $2::text))) WHERE $1::text = ANY(touches) RETURNING id", [from, to]);
+      const next = [...new Set(have.map((w) => (w === from ? to : w)))];
+      await q("INSERT INTO settings (key, value, updated_at) VALUES ($1, $2::text::jsonb, now()) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()", [kind, JSON.stringify(next)]);
+      for (const m of moved) await event(q, m.id, actor, "edited", `Changed ${kind === "domains" ? "domain" : "touches"}: ${from} to ${to}`);
+      await event(q, null, actor, "settings", `Renamed the ${kind === "domains" ? "domain" : "touch"} ${from} to ${to} (${moved.length} card${moved.length === 1 ? "" : "s"})`);
+      return { moved: moved.length };
+    });
+    if ("error" in result) return result.error!;
+    dropSettings(db);
+    return c.json({ ...result, settings: await readSettings(db) });
   });
 
   /* A person's own photo. Only the signed-in person's own address can be written, and only in the real space:

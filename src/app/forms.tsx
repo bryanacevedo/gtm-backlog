@@ -2,10 +2,52 @@
    are only for creating something or for a move that needs one more fact. */
 
 import { useState } from "react";
-import { TOUCHES, cap, type Item, type Stage } from "../shared/domain";
-import { createItem, moveItem, refreshAfterUploads, toast, uploadFile, useStore } from "./store";
+import { REAL_TOUCHES, cap, type Item, type Stage } from "../shared/domain";
+import { createItem, moveItem, refreshAfterUploads, saveSetting, toast, uploadFile, useStore } from "./store";
 import { FilePicker, useFilesOn } from "./files";
-import { Dialog, useVocab } from "./ui";
+import { Dialog, useTouches, useVocab } from "./ui";
+
+/* The touches as toggles, shared by the new-request sheet and the card. In the real space a small "Add touch" field adds one to the list
+   on the spot (and ticks it); the demo's five are fixed. */
+export function TouchPicker({ value, onChange, label }: { value: string[]; onChange: (v: string[]) => void; label?: string }) {
+  const all = useTouches();
+  const real = useStore((s) => s.data?.meta.space === "real");
+  const stored = useStore((s) => s.data?.meta.settings.touches);
+  const [adding, setAdding] = useState(false);
+  const [name, setName] = useState("");
+  const [err, setErr] = useState<string | null>(null);
+  const add = async () => {
+    const w = name.trim().replace(/\s+/g, " ");
+    if (!w) { setAdding(false); return; }
+    const have = all.find((t) => t.toLowerCase() === w.toLowerCase());
+    if (have) { if (!value.includes(have)) onChange([...value, have]); setName(""); setAdding(false); return; }
+    const msg = await saveSetting("touches", [...(stored ?? REAL_TOUCHES), w]);
+    if (msg) { setErr(msg); return; }
+    onChange([...value, w]); setName(""); setErr(null); setAdding(false);
+  };
+  return (
+    <>
+      <div className="checks" role="group" aria-label={label ?? "Touches"}>
+        {all.map((t) => (
+          <label key={t} className="check">
+            <input type="checkbox" checked={value.includes(t)} onChange={(e) => onChange(e.target.checked ? [...value, t] : value.filter((x) => x !== t))} />
+            {t[0].toUpperCase() + t.slice(1)}
+          </label>
+        ))}
+        {real && !adding && <button type="button" className="btn quiet compact" onClick={() => setAdding(true)}>+ Add touch</button>}
+      </div>
+      {real && adding && (
+        <div className="edit-row">
+          <input className="input" aria-label="New touch" value={name} maxLength={40} autoFocus autoComplete="off" placeholder="New touch" onChange={(e) => setName(e.target.value)}
+            onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); e.stopPropagation(); void add(); } else if (e.key === "Escape") { e.stopPropagation(); setAdding(false); setName(""); setErr(null); } }} />
+          <button type="button" className="btn primary compact" onClick={() => void add()}>Add</button>
+          <button type="button" className="btn quiet compact" onClick={() => { setAdding(false); setName(""); setErr(null); }}>Cancel</button>
+        </div>
+      )}
+      {err && <p className="error-text" role="alert" style={{ margin: 0 }}>{err}</p>}
+    </>
+  );
+}
 
 /* ------------------------------------------------------------ new request */
 
@@ -69,14 +111,7 @@ export function NewRequest({ onClose, onCreated }: { onClose: () => void; onCrea
         </div>
         <fieldset className="field" style={{ border: 0, padding: 0, margin: 0 }}>
           <legend style={{ marginBottom: 6 }}>Touches</legend>
-          <div className="checks">
-            {TOUCHES.map((t) => (
-              <label key={t} className="check">
-                <input type="checkbox" checked={f.touches.includes(t)} onChange={(e) => setF({ ...f, touches: e.target.checked ? [...f.touches, t] : f.touches.filter((x) => x !== t) })} />
-                {t[0].toUpperCase() + t.slice(1)}
-              </label>
-            ))}
-          </div>
+          <TouchPicker value={f.touches} onChange={(touches) => setF((p) => ({ ...p, touches }))} />
         </fieldset>
         <div className="field">
           <label htmlFor="nr-link">Link (optional)</label>

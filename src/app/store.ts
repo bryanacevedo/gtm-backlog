@@ -117,6 +117,18 @@ export async function saveSetting<K extends keyof Settings>(key: K, value: Setti
   }
 }
 
+/** Renames a domain or a touch (every card that carries it moves too; renaming onto an existing one merges them). Returns a message when refused. */
+export async function renameListItem(kind: "domains" | "touches", from: string, to: string): Promise<string | null> {
+  try {
+    const res = await call<{ settings: Settings }>("POST", `/api/lists/${kind}/rename`, { from, to });
+    if (state.data) set({ data: { ...state.data, meta: { ...state.data.meta, settings: res.settings } } });
+    await refreshEvents();
+    return null;
+  } catch (e) {
+    return (e as Error).message;
+  }
+}
+
 /** Saves, or with null removes, the signed-in person's own photo. Returns a message when it was refused. */
 export async function savePhoto(photo: string | null): Promise<string | null> {
   try {

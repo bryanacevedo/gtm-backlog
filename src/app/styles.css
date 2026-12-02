@@ -671,6 +671,10 @@ body[data-dragging] .card:not(.is-slot):not(.ghost) { box-shadow: var(--ring); }
 .hex-row .hex-msg { grid-column: 1 / -1; min-height: 18px; }
 .hex-row .hex-msg:empty { display: none; }
 .team-rows { display: grid; border-top: 1px solid var(--line); }
+.list-row { height: auto; min-height: 40px; padding: 4px 0; flex-wrap: wrap; }
+.list-row .input { flex: 1 1 160px; }
+.list-name { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.list-n { color: var(--ink-3); font: var(--t-meta); white-space: nowrap; }
 .team-row { display: flex; align-items: center; gap: 8px; height: 40px; border-bottom: 1px solid var(--line); color: var(--ink-1); }
 .team-row .tile-btn { width: 36px; height: 36px; margin: 0 4px 0 -2px; border-radius: 11px; }
 .team-pick { display: grid; gap: 14px; padding: 12px 0 14px; border-bottom: 1px solid var(--line); }

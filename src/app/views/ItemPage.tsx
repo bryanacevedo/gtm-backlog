@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
-import { CONFIDENCE, FLOW, IMPACT_RUBRIC, SCORE_HELP, TOUCHES, cap, canMove, hasWork, isScoreStale, isSilent, score, type Item, type ShipLogEntry, type Stage } from "../../shared/domain";
+import { CONFIDENCE, FLOW, IMPACT_RUBRIC, SCORE_HELP, cap, canMove, hasWork, isScoreStale, isSilent, score, type Item, type ShipLogEntry, type Stage } from "../../shared/domain";
 import { kindWord, linkDate, parseWorkLink, stateWord, type WorkLink } from "../../shared/work";
 import type { Shared } from "../App";
-import { planMove } from "../forms";
+import { TouchPicker, planMove } from "../forms";
 import { ago, fmtDay, fmtNum, fmtScore, isTyping, linkClick, navigate } from "../lib";
 import { addLink, logResult, moveItem, patchItem, removeLink, useStore } from "../store";
 import { Avatar, Empty, Icon, Inline, StageSelect, Code, Team, TeamTile, Tip, useVocab } from "../ui";
@@ -172,14 +172,7 @@ function TouchesField({ item }: { item: Item }) {
   }
   return (
     <div className="edit-stack" onKeyDown={(e) => { if (e.key === "Escape") { e.stopPropagation(); setEditing(false); } }}>
-      <div className="checks" role="group" aria-label="Touches">
-        {TOUCHES.map((t) => (
-          <label key={t} className="check">
-            <input type="checkbox" checked={d.includes(t)} onChange={(e) => setD(e.target.checked ? [...d, t] : d.filter((x) => x !== t))} />
-            {t[0].toUpperCase() + t.slice(1)}
-          </label>
-        ))}
-      </div>
+      <TouchPicker value={d} onChange={setD} />
       <div className="edit-row">
         <button className="btn primary compact" type="button" onClick={save} disabled={busy}>{busy ? "Saving…" : "Save"}</button>
         <button className="btn quiet compact" type="button" onClick={() => setEditing(false)}>Cancel</button>

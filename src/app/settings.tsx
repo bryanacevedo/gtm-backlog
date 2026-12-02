@@ -1,12 +1,12 @@
 /* Settings: the accent colour and the teams' glyphs, in one place. Every team tile is drawn in the accent, so a team is told apart by its glyph. */
 
 import { useRef, useState } from "react";
-import { cap, teamsOf } from "../shared/domain";
+import { REAL_TOUCHES, cap, teamsOf } from "../shared/domain";
 import { GLYPHS } from "../shared/glyphs";
 import { ACCENT_SWATCHES, accentError, normalizeHex } from "../shared/settings";
 import { squareJpeg } from "./photo";
-import { savePhoto, saveSetting, toast, useStore } from "./store";
-import { Avatar, Dialog, TeamTile, useTeamGlyphs, useVocab } from "./ui";
+import { renameListItem, savePhoto, saveSetting, toast, useStore } from "./store";
+import { Avatar, Dialog, TeamTile, useTeamGlyphs, useTouches, useVocab } from "./ui";
 
 /* ------------------------------------------------------------ team glyphs */
 
@@ -148,14 +148,74 @@ function TeamGlyphRows() {
   );
 }
 
+/* ------------------------------------------------------- editable lists */
+
+/** The real backlog's own domains and touches: add, rename (cards move with it) and remove (only when no card uses it). */
+function ListEditor({ kind }: { kind: "domains" | "touches" }) {
+  const items = useStore((s) => s.data!.items);
+  const stored = useStore((s) => s.data!.meta.settings[kind]);
+  const vocab = useVocab();
+  const touches = useTouches();
+  const shown = kind === "domains" ? teamsOf(items, vocab.list) : touches;
+  const base: string[] = kind === "domains" ? [...vocab.list] : [...(stored ?? REAL_TOUCHES)];
+  const used = (w: string) => items.filter((i) => (kind === "domains" ? i.team === w : i.touches.includes(w))).length;
+  const noun = kind === "domains" ? "domain" : "touch";
+  const [editing, setEditing] = useState<string | null>(null);
+  const [text, setText] = useState("");
+  const [err, setErr] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const run = async (f: () => Promise<string | null>) => { setBusy(true); const m = await f(); setBusy(false); setErr(m); return !m; };
+  const rename = async (from: string) => { const to = text.trim().replace(/\s+/g, " "); if (!to || to === from) { setEditing(null); return; } if (await run(() => renameListItem(kind, from, to))) setEditing(null); };
+  const remove = async (w: string) => { if (await run(() => saveSetting(kind, base.filter((x) => x !== w) as never))) toast(`Removed ${w}`); };
+  const add = async () => { const w = text.trim().replace(/\s+/g, " "); if (!w) return; if (shown.some((x) => x.toLowerCase() === w.toLowerCase())) { setErr(`${w} is already in the list.`); return; } if (await run(() => saveSetting(kind, [...base, w] as never))) setText(""); };
+  return (
+    <section className="set-block" aria-labelledby={`set-${kind}`}>
+      <h3 id={`set-${kind}`}>{kind === "domains" ? "Edit domains" : "Touches"}</h3>
+      <div className="team-rows">
+        {shown.map((w) => {
+          const n = used(w);
+          return (
+            <div key={w} className="team-row list-row">
+              {editing === w ? (
+                <>
+                  <input className="input" aria-label={`Rename ${w}`} value={text} maxLength={40} autoFocus autoComplete="off" onChange={(e) => setText(e.target.value)}
+                    onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); void rename(w); } else if (e.key === "Escape") { e.stopPropagation(); setEditing(null); setErr(null); } }} />
+                  <button type="button" className="btn primary compact" disabled={busy} onClick={() => void rename(w)}>Save</button>
+                  <button type="button" className="btn quiet compact" onClick={() => { setEditing(null); setErr(null); }}>Cancel</button>
+                </>
+              ) : (
+                <>
+                  <span className="list-name">{w}</span>
+                  <span className="list-n">{n} card{n === 1 ? "" : "s"}</span>
+                  <button type="button" className="btn quiet compact" disabled={busy} onClick={() => { setEditing(w); setText(w); setErr(null); }} aria-label={`Rename ${w}`}>Rename</button>
+                  <button type="button" className="btn quiet compact" disabled={busy || n > 0 || !base.includes(w)} title={n > 0 ? `${n} card${n === 1 ? " uses" : "s use"} it. Rename it or move them first.` : undefined} onClick={() => { if (window.confirm(`Remove ${w}?`)) void remove(w); }} aria-label={`Remove ${w}`}>Remove</button>
+                </>
+              )}
+            </div>
+          );
+        })}
+      </div>
+      <div className="edit-row">
+        <input className="input" aria-label={`New ${noun}`} value={editing ? "" : text} disabled={!!editing} maxLength={40} autoComplete="off" placeholder={`New ${noun}`} onChange={(e) => setText(e.target.value)}
+          onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); void add(); } }} />
+        <button type="button" className="btn compact" disabled={busy || !!editing || !text.trim()} onClick={() => void add()}>Add {noun}</button>
+      </div>
+      <span className="error-text" role={err ? "alert" : undefined}>{err}</span>
+    </section>
+  );
+}
+
 export function SettingsDialog({ onClose }: { onClose: () => void }) {
   const real = useStore((s) => s.data!.meta.space === "real" && !!s.data!.meta.user);
+  const inReal = useStore((s) => s.data!.meta.space === "real");
   return (
     <Dialog title="Settings" onClose={onClose} closeButton sheet>
       <div className="settings">
         {real && <YourPhoto />}
         <AccentPicker />
         <TeamGlyphRows />
+        {inReal && <ListEditor kind="domains" />}
+        {inReal && <ListEditor kind="touches" />}
       </div>
     </Dialog>
   );

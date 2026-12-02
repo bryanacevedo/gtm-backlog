@@ -1,9 +1,9 @@
 /* The closed component vocabulary. Anything a view needs that is not here
    should be added here once, not invented per page. */
 
-import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { label, teamsOf, vocabFor, type Stage, type Vocab } from "../shared/domain";
+import { label, teamsOf, touchesOf, vocabFor, type Stage, type Vocab } from "../shared/domain";
 import { AGENT_GLYPH, AGENT_NAMES, glyphById, monogram, resolveTeamGlyphs, type TeamGlyphState } from "../shared/glyphs";
 import { pickPhoto } from "../shared/settings";
 import { dismiss, useStore } from "./store";
@@ -40,7 +40,17 @@ export function StageSelect({ stage, silent = false, moves, onMove }: { stage: S
    What tells teams apart is the glyph, from a closed set of sixteen (shared/glyphs.ts), and no two teams share one. */
 /** What this space calls its groups: teams in the demo, domains in the real backlog. */
 export function useVocab(): Vocab {
-  return vocabFor(useStore((s) => s.data?.meta.demo ?? true));
+  const demo = useStore((s) => s.data?.meta.demo ?? true);
+  const stored = useStore((s) => s.data?.meta.settings.domains);
+  return useMemo(() => vocabFor(demo, stored), [demo, stored]);
+}
+
+/** The touches a card can carry: the demo's fixed five; in the real space the stored list (else the starting five) plus any a card already carries. */
+export function useTouches(): string[] {
+  const demo = useStore((s) => s.data?.meta.demo ?? true);
+  const stored = useStore((s) => s.data?.meta.settings.touches);
+  const items = useStore((s) => s.data?.items);
+  return useMemo(() => touchesOf(items ?? [], demo, stored), [items, demo, stored]);
 }
 
 let glyphCache: { stored: unknown; teams: string; out: TeamGlyphState } | null = null;

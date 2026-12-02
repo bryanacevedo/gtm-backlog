@@ -159,10 +159,35 @@ export function pickPhoto(name: string, o: { uploaded?: Record<string, string> |
 
 /* ----------------------------------------------------------------- the API */
 
-export const SETTING_KEYS = ["accent", "team_colors", "team_glyphs"] as const;
+export const SETTING_KEYS = ["accent", "team_colors", "team_glyphs", "domains", "touches"] as const;
+/** The two lists the real backlog edits itself (the demo's are fixed). */
+export const LIST_KEYS = ["domains", "touches"] as const;
+export type ListKey = (typeof LIST_KEYS)[number];
 export type SettingKey = (typeof SETTING_KEYS)[number];
 
-export interface Settings { accent: string; team_colors: Record<string, string>; team_glyphs: Record<string, string | null> }
+export interface Settings {
+  accent: string; team_colors: Record<string, string>; team_glyphs: Record<string, string | null>;
+  /** Present only once the real backlog has edited them. */
+  domains?: string[]; touches?: string[];
+}
+
+export const MAX_LIST = 40;
+/** Validates a whole list: words trimmed, 1 to 40 characters, no two alike when case is ignored. Domains cannot be empty. */
+export function checkList(key: ListKey, v: unknown): { value: string[] } | { error: string } {
+  const one = key === "domains" ? "domain" : "touch";
+  if (!Array.isArray(v) || v.some((x) => typeof x !== "string")) return { error: `The ${one} list is a list of words.` };
+  const out: string[] = [], seen = new Set<string>();
+  for (const raw of v as string[]) {
+    const w = raw.replace(/\s+/g, " ").trim();
+    if (!w) return { error: `A ${one} cannot be empty.` };
+    if (w.length > 40) return { error: `"${w.slice(0, 20)}…" is too long for a ${one} (40 characters at most).` };
+    if (seen.has(w.toLowerCase())) return { error: `"${w}" is in the list twice.` };
+    seen.add(w.toLowerCase()); out.push(w);
+  }
+  if (out.length > MAX_LIST) return { error: `At most ${MAX_LIST} ${one}s.` };
+  if (key === "domains" && !out.length) return { error: "Keep at least one domain." };
+  return { value: out };
+}
 
 /** Validates one setting write. */
 export function checkSetting(key: string, value: unknown): { value: unknown } | { error: string } {
@@ -172,5 +197,6 @@ export function checkSetting(key: string, value: unknown): { value: unknown } | 
   }
   if (key === "team_colors") return checkTeamColors(value);
   if (key === "team_glyphs") return checkTeamGlyphs(value);
+  if (key === "domains" || key === "touches") return checkList(key, value);
   return { error: "No such setting." };
 }
