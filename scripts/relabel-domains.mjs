@@ -28,7 +28,7 @@ try {
     const backup = JSON.parse(readFileSync(restore, "utf8"));
     // Only a card still on the domain this script gave it goes back; a card changed by hand since keeps his change.
     let n = 0; const kept = [];
-    await sql.begin(async (t) => {
+    await sql.begin("read write", async (t) => {
       for (const [id, team] of Object.entries(backup)) {
         const [cur] = await t`SELECT team FROM items WHERE id = ${id}`;
         if (!cur || cur.team === team) continue;
@@ -42,7 +42,8 @@ try {
     console.log(`Restored ${n} cards.`);
   } else {
     const apply = args.includes("--apply");
-    if (!apply) await sql`SET default_transaction_read_only = on`;
+    // Never a session-level SET: through a transaction pooler it can stay on a shared backend connection and block the app's own writes.
+    await sql`RESET default_transaction_read_only`;
     const rows = await sql`SELECT id, team FROM items ORDER BY id`; // the write below re-checks each card, so a hand edit in between is never overwritten
     const unmapped = rows.filter((r) => !mapping[r.id]);
     const stale = Object.keys(mapping).filter((id) => !rows.some((r) => r.id === id));
@@ -58,7 +59,7 @@ try {
       if (existsSync(file)) { console.error(`${file} exists; pick a new name so a backup is never overwritten.`); process.exit(1); }
       writeFileSync(file, JSON.stringify(Object.fromEntries(rows.map((r) => [r.id, r.team])), null, 1), { flag: "wx" });
       const skipped = [];
-      await sql.begin(async (t) => {
+      await sql.begin("read write", async (t) => {
         for (const r of changes) {
           const done = await t`UPDATE items SET team = ${mapping[r.id]} WHERE id = ${r.id} AND team = ${r.team} RETURNING id`;
           if (!done.length) { skipped.push(r.id); continue; }
