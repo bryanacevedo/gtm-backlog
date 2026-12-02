@@ -95,7 +95,7 @@ npx wrangler secret put DEMO_DATABASE_URL     # and DATABASE_URL, GOOGLE_CLIENT_
                                               # SESSION_SECRET, ALLOWED_EMAILS, WRITE_KEY, ANTHROPIC_API_KEY
 DATABASE_URL=… npm run migrate                # each database once, before the first deploy (and before any deploy that adds a migration:
                                               # the Worker only migrates at the 06:00 UTC cron, so run it by hand first)
-npx wrangler r2 bucket create gtm-backlog-files   # once, for attachments; then uncomment the FILES binding in wrangler.toml
+# attachments: the private R2 bucket gtm-backlog-files (made 2026-12-02) is bound as FILES in wrangler.toml
 npm run deploy                                # vite build, then wrangler deploy
 ```
 

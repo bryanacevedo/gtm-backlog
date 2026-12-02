@@ -33,11 +33,12 @@ fallthrough = true
 [vars]
 PUBLIC_URL = "https://backlog.leandrive.io"
 
-# Attachments (private files on cards). Off until the bucket exists: create it once (`npx wrangler r2 bucket create gtm-backlog-files`), then
-# uncomment this block and deploy. The Worker is the only thing that can read the bucket; no public address is ever made for it.
-# [[r2_buckets]]
-# binding = "FILES"
-# bucket_name = "gtm-backlog-files"
+# Attachments (private files on cards): the bucket gtm-backlog-files (created 2026-12-02, no public access, no custom domain). The Worker
+# is the only thing that can read it; no public address is ever made for it. Rollback: comment this block out and deploy (cards keep their
+# file details but files stop being offered); the bucket can then be emptied and deleted.
+[[r2_buckets]]
+binding = "FILES"
+bucket_name = "gtm-backlog-files"
 
 # Secrets, set with `wrangler secret put <NAME>` (README, Deploy to Cloudflare):
 # DEMO_DATABASE_URL, DATABASE_URL, GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, SESSION_SECRET,
