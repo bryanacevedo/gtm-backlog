@@ -23,6 +23,7 @@ import { authConfigFromEnv } from "./auth.ts";
 import { createHosted } from "./hosted.ts";
 import { migrate, openWithin, pglite, postgresJs, type Db } from "./db.ts";
 import { seedSql } from "./seed.ts";
+import { folderStore } from "./files.ts";
 import { keepAlive, sampleIsStale, scheduleNightly } from "./nightly.ts";
 
 const root = new URL("../..", import.meta.url).pathname;
@@ -95,10 +96,10 @@ if (hosted) {
   if (realUrl) { realTarget = openReal; openReal().catch(() => {}); nightlyKeepAlive(); }
   const signinFile = join(dist, "signin.html");
   const signinHtml = existsSync(signinFile) ? readFileSync(signinFile, "utf8") : "<!doctype html><title>GTM Backlog</title><!--message--><form method=\"post\" action=\"/auth/demo\"><button>Try the demo</button></form>";
-  api = createHosted({ demoDb: db, realDb: realUrl ? openReal : null, auth, writeKey: process.env.WRITE_KEY || undefined, accent: process.env.ACCENT || undefined, githubToken: process.env.GITHUB_TOKEN || undefined, anthropicKey: process.env.ANTHROPIC_API_KEY || undefined, signinHtml });
+  api = createHosted({ demoDb: db, realDb: realUrl ? openReal : null, auth, writeKey: process.env.WRITE_KEY || undefined, accent: process.env.ACCENT || undefined, githubToken: process.env.GITHUB_TOKEN || undefined, anthropicKey: process.env.ANTHROPIC_API_KEY || undefined, files: folderStore(process.env.FILES_DIR || join(root, ".data", "files")), signinHtml });
   console.log(`Spaces: demo${realUrl ? " + real" : ""}; Google sign-in ${auth && realUrl ? "on" : "off"}; write key ${process.env.WRITE_KEY && realUrl ? "on" : "off"}.`);
 } else {
-  api = createApp(() => db, { writeKey: process.env.WRITE_KEY, demo: !url || process.env.SEED_SAMPLE === "1", accent: process.env.ACCENT || undefined, githubToken: process.env.GITHUB_TOKEN || undefined, anthropicKey: process.env.ANTHROPIC_API_KEY || undefined });
+  api = createApp(() => db, { writeKey: process.env.WRITE_KEY, demo: !url || process.env.SEED_SAMPLE === "1", accent: process.env.ACCENT || undefined, githubToken: process.env.GITHUB_TOKEN || undefined, anthropicKey: process.env.ANTHROPIC_API_KEY || undefined, files: url ? folderStore(process.env.FILES_DIR || join(root, ".data", "files")) : undefined });
 }
 if (existsSync(dist)) {
   // Safari (so every iPhone) will not play an MP4 served whole with a 200: answer byte ranges, as the Worker does.

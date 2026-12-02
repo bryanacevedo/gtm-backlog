@@ -1,12 +1,12 @@
 /* Settings: the accent colour and the teams' glyphs, in one place. Every team tile is drawn in the accent, so a team is told apart by its glyph. */
 
 import { useRef, useState } from "react";
-import { teamsOf } from "../shared/domain";
+import { cap, teamsOf } from "../shared/domain";
 import { GLYPHS } from "../shared/glyphs";
 import { ACCENT_SWATCHES, accentError, normalizeHex } from "../shared/settings";
 import { squareJpeg } from "./photo";
 import { savePhoto, saveSetting, toast, useStore } from "./store";
-import { Avatar, Dialog, TeamTile, useTeamGlyphs } from "./ui";
+import { Avatar, Dialog, TeamTile, useTeamGlyphs, useVocab } from "./ui";
 
 /* ------------------------------------------------------------ team glyphs */
 
@@ -129,11 +129,12 @@ function YourPhoto() {
 function TeamGlyphRows() {
   const items = useStore((s) => s.data!.items);
   const [open, setOpen] = useState<string | null>(null);
+  const vocab = useVocab();
   return (
     <section className="set-block" aria-labelledby="set-teams">
-      <h3 id="set-teams">Teams</h3>
+      <h3 id="set-teams">{cap(vocab.many)}</h3>
       <div className="team-rows">
-        {teamsOf(items).map((t) => (
+        {teamsOf(items, vocab.list).map((t) => (
           <div key={t}>
             <div className="team-row">
               <button type="button" className={`tile-btn${open === t ? " on" : ""}`} aria-label={`Change ${t} glyph`} aria-expanded={open === t} onClick={() => setOpen(open === t ? null : t)}><TeamTile name={t} size="lg" /></button>

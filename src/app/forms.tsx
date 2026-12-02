@@ -2,14 +2,18 @@
    are only for creating something or for a move that needs one more fact. */
 
 import { useState } from "react";
-import { TEAMS, TOUCHES, type Item, type Stage } from "../shared/domain";
-import { createItem, moveItem, useStore } from "./store";
-import { Dialog } from "./ui";
+import { TOUCHES, cap, type Item, type Stage } from "../shared/domain";
+import { createItem, moveItem, toast, uploadFile, useStore } from "./store";
+import { FilePicker, useFilesOn } from "./files";
+import { Dialog, useVocab } from "./ui";
 
 /* ------------------------------------------------------------ new request */
 
 export function NewRequest({ onClose, onCreated }: { onClose: () => void; onCreated: (item: Item) => void }) {
   const actor = useStore((s) => s.actor);
+  const vocab = useVocab();
+  const filesOn = useFilesOn();
+  const [files, setFiles] = useState<File[]>([]);
   const [f, setF] = useState({ title: "", problem: "", team: "", requester: actor ?? "", link: "", touches: [] as string[] });
   const [err, setErr] = useState<{ field?: string; msg: string } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -19,14 +23,20 @@ export function NewRequest({ onClose, onCreated }: { onClose: () => void; onCrea
     e.preventDefault();
     const missing = !f.title.trim() ? "title" : !f.problem.trim() ? "problem" : !f.team ? "team" : !f.requester.trim() ? "requester" : null;
     if (missing) {
-      setErr({ field: missing, msg: { title: "Give the request a title.", problem: "Describe the problem in a sentence or two.", team: "Pick the team that is asking.", requester: "Say who is asking." }[missing] });
+      setErr({ field: missing, msg: { title: "Give the request a title.", problem: "Describe the problem in a sentence or two.", team: `Pick the ${vocab.one} ${vocab.one === "team" ? "that is asking" : "this belongs to"}.`, requester: "Say who is asking." }[missing] });
       document.getElementById(`nr-${missing}`)?.focus();
       return;
     }
     setBusy(true); setErr(null);
     try {
       const item = await createItem({ ...f, link: f.link.trim() || null });
-      if (item) onCreated(item);
+      if (item) {
+        // The card exists first; each file then goes to it. A file that fails is named and can be added again on the card.
+        const failed: string[] = [];
+        for (const file of files) { const e = await uploadFile(item.id, file); if (e) failed.push(`${file.name}: ${e}`); }
+        if (failed.length) toast(`The request was added, but ${failed.length === 1 ? "a file" : `${failed.length} files`} did not attach. ${failed.join(" ")} Add ${failed.length === 1 ? "it" : "them"} again on the card.`, "error");
+        onCreated(item);
+      }
     } catch (e2) {
       setErr({ msg: (e2 as Error).message });
     } finally { setBusy(false); }
@@ -45,10 +55,10 @@ export function NewRequest({ onClose, onCreated }: { onClose: () => void; onCrea
         </div>
         <div className="two">
           <div className="field">
-            <label htmlFor="nr-team">Team</label>
+            <label htmlFor="nr-team">{cap(vocab.one)}</label>
             <select id="nr-team" name="team" className="select" value={f.team} onChange={set("team")} aria-invalid={err?.field === "team" || undefined}>
-              <option value="" disabled>Choose a team</option>
-              {TEAMS.map((t) => <option key={t}>{t}</option>)}
+              <option value="" disabled>Choose a {vocab.one}</option>
+              {vocab.list.map((t) => <option key={t}>{t}</option>)}
             </select>
           </div>
           <div className="field">
@@ -71,10 +81,11 @@ export function NewRequest({ onClose, onCreated }: { onClose: () => void; onCrea
           <label htmlFor="nr-link">Link (optional)</label>
           <input id="nr-link" name="link" className="input" type="url" inputMode="url" spellCheck={false} value={f.link} onChange={set("link")} placeholder="Slack thread or doc URL" autoComplete="off" />
         </div>
+        {filesOn && <FilePicker files={files} setFiles={setFiles} problem={null} />}
         {err && <p className="error-text" role="alert" style={{ margin: 0 }}>{err.msg}</p>}
         <div className="dialog-foot">
           <button type="button" className="btn quiet" onClick={onClose}>Cancel <kbd>Esc</kbd></button>
-          <button type="submit" className="btn primary" disabled={busy}>{busy ? "Submitting…" : "Submit request"}</button>
+          <button type="submit" className="btn primary" disabled={busy}>{busy ? (files.length ? "Sending…" : "Submitting…") : "Submit request"}</button>
         </div>
       </form>
     </Dialog>

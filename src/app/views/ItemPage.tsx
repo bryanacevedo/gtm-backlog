@@ -1,12 +1,13 @@
 import { useEffect, useState } from "react";
-import { CONFIDENCE, FLOW, IMPACT_RUBRIC, SCORE_HELP, TEAMS, TOUCHES, canMove, hasWork, isScoreStale, isSilent, score, type Item, type ShipLogEntry, type Stage } from "../../shared/domain";
+import { CONFIDENCE, FLOW, IMPACT_RUBRIC, SCORE_HELP, TOUCHES, cap, canMove, hasWork, isScoreStale, isSilent, score, type Item, type ShipLogEntry, type Stage } from "../../shared/domain";
 import { kindWord, linkDate, parseWorkLink, stateWord, type WorkLink } from "../../shared/work";
 import type { Shared } from "../App";
 import { planMove } from "../forms";
 import { ago, fmtDay, fmtNum, fmtScore, isTyping, linkClick, navigate } from "../lib";
 import { addLink, logResult, moveItem, patchItem, removeLink, useStore } from "../store";
-import { Avatar, Empty, Icon, Inline, StageSelect, Code, Team, TeamTile, Tip } from "../ui";
+import { Avatar, Empty, Icon, Inline, StageSelect, Code, Team, TeamTile, Tip, useVocab } from "../ui";
 import { ScoreInputs, type Draft } from "../score-inputs";
+import { FilesSection, useFilesOn } from "../files";
 
 /* The one forward move of each stage is the page's primary action. Everything else is reached from the stage word. */
 const PRIMARY: Partial<Record<Stage, { to: Stage; text: string }>> = {
@@ -46,6 +47,8 @@ export function ItemPage({ id, shared }: { id: string; shared: Shared }) {
   const links = data.workLinks.filter((l) => l.item_id === item.id);
   // Building and live items read the problem, the work and the results in one column; once it is live the results come first.
   const showWork = hasWork(item);
+  const filesOn = useFilesOn();
+  const hasFiles = useStore((s) => (s.data?.attachments ?? []).some((a) => a.item_id === item.id));
   const resultsFirst = item.stage !== "building";
   const events = data.events.filter((e) => e.item_id === item.id);
   const silent = isSilent(item, log, now);
@@ -97,9 +100,11 @@ export function ItemPage({ id, shared }: { id: string; shared: Shared }) {
             {resultsFirst && <ResultsSection item={item} log={log} now={now} open={logOpen} setOpen={setLogOpen} />}
             {(item.stage !== "retired" || links.length > 0) && <WorkSection item={item} links={links} now={now} />}
             {!resultsFirst && <ResultsSection item={item} log={log} now={now} open={logOpen} setOpen={setLogOpen} />}
+            {(filesOn || hasFiles) && <FilesSection itemId={item.id} />}
           </>) : (<>
             {!(item.stage === "declined" && !hasScore) && <ScoreSection item={item} now={now} />}
             <Details item={item} now={now} showSystem={showSystem} showProblem save={save} />
+            {(filesOn || hasFiles) && <FilesSection itemId={item.id} />}
           </>)}
         </div>
 
@@ -127,12 +132,14 @@ export function ItemPage({ id, shared }: { id: string; shared: Shared }) {
 }
 
 function Details({ item, now, showSystem, showProblem, save }: { item: Item; now: Date; showSystem: boolean; showProblem: boolean; save: (field: string) => (v: string) => Promise<boolean> }) {
+  const vocab = useVocab();
+  const teamOptions = vocab.list.includes(item.team) ? vocab.list : [...vocab.list, item.team];
   return (
     <section className="sect" aria-labelledby="details">
       <div className="sect-head"><h2 id="details">Details</h2></div>
       <dl className="props">
         {showProblem && <div className="prop"><dt>Problem</dt><dd><Inline kind="textarea" value={item.problem} placeholder="Describe the problem" ariaLabel="problem" onSave={save("problem")} /></dd></div>}
-        <div className="prop"><dt>Team</dt><dd><Inline kind="select" options={TEAMS} value={item.team} display={<Team name={item.team} />} placeholder="Choose a team" ariaLabel="team" onSave={save("team")} /></dd></div>
+        <div className="prop"><dt>{cap(vocab.one)}</dt><dd><Inline kind="select" options={teamOptions} value={item.team} display={<Team name={item.team} />} placeholder={`Choose a ${vocab.one}`} ariaLabel={vocab.one} onSave={save("team")} /></dd></div>
         <div className="prop"><dt>Requested by</dt><dd><Inline value={item.requester} display={<><Avatar name={item.requester} size="sm" />&nbsp; {item.requester}</>} placeholder="Who asked" ariaLabel="requester" onSave={save("requester")} /></dd></div>
         <div className="prop"><dt>Owner</dt><dd><Inline value={item.owner} display={item.owner ? <><Avatar name={item.owner} size="sm" />&nbsp; {item.owner}</> : undefined} placeholder="Unassigned" ariaLabel="owner" onSave={save("owner")} /></dd></div>
         <div className="prop"><dt>Target</dt><dd><Inline kind="date" value={item.target_date} display={item.target_date ? fmtDay(item.target_date, now) : undefined} placeholder="No date" ariaLabel="target date" onSave={save("target_date")} /></dd></div>

@@ -913,3 +913,21 @@ td.title .code { margin-right: 8px; vertical-align: 1px; }
 .prose { display: grid; gap: 10px; max-width: 64ch; line-height: 1.6; text-wrap: pretty; }
 .prose .para { display: block; }
 .editable:has(.prose) { padding-top: 6px; padding-bottom: 6px; }
+
+/* Attachments (the picker on the form, the Files block on a card). Tokens only; same row rhythm as the Work ledger. */
+.att-pick { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.att-pick label.btn, .sect-head label.btn { cursor: pointer; }
+.att-hint { font: var(--t-meta); color: var(--ink-3); flex: 1 1 220px; }
+.att-empty { margin: 0; font: var(--t-meta); color: var(--ink-3); }
+.att-list { list-style: none; margin: 0; padding: 0; display: grid; }
+.att-row { display: grid; grid-template-columns: 40px minmax(0, 1fr) 28px; gap: 12px; align-items: center; min-height: 56px; padding: 8px 0; border-bottom: 1px solid var(--line); font: var(--t-data); }
+.att-thumb { width: 40px; height: 40px; border-radius: var(--r-sm); object-fit: cover; box-shadow: inset 0 0 0 1px var(--line-2); background: var(--panel); }
+.att-ext { display: inline-flex; align-items: center; justify-content: center; font: 500 12px/1 var(--mono); color: var(--ink-3); }
+.att-name { display: grid; min-width: 0; }
+.att-name .t { color: var(--ink-1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.att-name a.t:hover { text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--line-3); }
+.att-name .d { font: 400 12px/19px var(--mono); color: var(--ink-3); }
+.att-x { width: 28px; height: 28px; opacity: 0; transition: opacity 150ms ease, background-color 150ms ease, color 150ms ease; }
+.att-row:hover .att-x, .att-row:focus-within .att-x { opacity: 1; }
+@media (hover: none) { .att-x { opacity: 1; } }
+label.btn:has(+ .sr-only:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }

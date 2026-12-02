@@ -1,10 +1,10 @@
 import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
-import { OPEN, teamsOf } from "../shared/domain";
+import { OPEN, cap, teamsOf } from "../shared/domain";
 import { MoveDialog, NewRequest, type PendingMove } from "./forms";
 import { isTyping, linkClick, navigate, parseRoute, useLocation } from "./lib";
 import { actorPrompt, load, setActor, useStore } from "./store";
 import { SettingsDialog } from "./settings";
-import { Avatar, Dialog, Icon, Keys, TeamTile, Toasts } from "./ui";
+import { Avatar, Dialog, Icon, Keys, TeamTile, Toasts, useVocab } from "./ui";
 import { DemoBar, Guide } from "./guide";
 import { VIEW_WORDS } from "../shared/words";
 import { Board } from "./views/Board";
@@ -44,6 +44,7 @@ export function App() {
 
   useEffect(() => { load(); }, []);
 
+  const vocab = useVocab();
   const counts = useMemo(() => {
     const items = data?.items ?? [];
     return {
@@ -52,9 +53,9 @@ export function App() {
       board: items.filter((i) => ["idea", "building", "live"].includes(i.stage)).length,
       shipped: items.filter((i) => i.live_at).length,
       // The demo lists every team (Marketing included, even at 0); the real space lists only teams with open requests.
-      teams: teamsOf(items).map((t) => [t, items.filter((i) => OPEN.includes(i.stage) && i.team === t).length] as const).filter(([, n]) => meta?.demo || n > 0),
+      teams: teamsOf(items, vocab.list).map((t) => [t, items.filter((i) => OPEN.includes(i.stage) && i.team === t).length] as const).filter(([, n]) => meta?.demo || n > 0),
     };
-  }, [data, meta?.demo]);
+  }, [data, meta?.demo, vocab]);
 
   const openNew = useCallback(() => setNewOpen(true), []);
   const shared: Shared = useMemo(() => ({ openNew, requestMove: setPending, pending }), [openNew, pending]);
@@ -97,7 +98,7 @@ export function App() {
             {data && <span className="count">{counts[n.view]}</span>}
           </a>
         ))}
-        {counts.teams.length > 0 && <div className="rail-group" title="Open requests per team: Idea and Building. Triage and Live are not counted.">Teams, open</div>}
+        {counts.teams.length > 0 && <div className="rail-group" title={`Open requests per ${vocab.one}: Idea and Building. Triage and Live are not counted.`}>{cap(vocab.many)}, open</div>}
         {counts.teams.map(([t, n]) => {
           const active = route.view === "queue" && activeTeam === t;
           const to = active ? "/" : `/?team=${encodeURIComponent(t)}`; // the selected team is the filter; picking it again clears it

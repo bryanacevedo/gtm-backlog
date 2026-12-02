@@ -19,6 +19,8 @@ Sales, marketing, partnerships and RevOps all ask GTM engineering for "a quick a
 - **Triage is an inbox.** Each request arrives with who asked and why. You set four inputs and watch where it would land in the queue before you accept, merge or decline it. Declines need a reason the requester can read.
 - **The Queue ranks by value per day of work:** impact × reach × (confidence ÷ 100) ÷ effort. Every input has its own column, and a score nobody has confirmed in 60 days fades and says so.
 - **The Board moves work from idea to building to live.** Nothing goes live without a link to the running system. A card shows its latest check, a review or test verdict written to its history as "<Check>: pass" or "<Check>: fail".
+- **Domains, in the real backlog.** The demo groups requests by team (Sales, SDR, RevOps and so on). The real backlog is one person's, so it groups them by domain instead: Desks, GTM Backlog, Job search, Leandrive, Portfolio and content, Ways of working (`DOMAINS` in `src/shared/domain.ts`). The list, labels, filters, Settings and the new-request form all say "domain" there; the demo is unchanged. The stored column is still `items.team`. A one-off script, `scripts/relabel-domains.mjs` (mapping in `scripts/domain-mapping.json`), moves existing cards over: dry run by default, `--apply --backup file.json` to write, `--restore file.json` to undo.
+- **Attachments, in the real backlog.** A new request, or any card, can carry up to 5 files of 10 MB each: photos and images (JPG, PNG, GIF, WebP, HEIC), PDF, Word, Excel, PowerPoint, text, CSV and Markdown. The server decides what a file is from its first bytes, not from its name. Files are private: bytes sit in a Cloudflare R2 bucket (a folder on Node, `FILES_DIR`, default `.data/files`) under a random key kept in the card's database row, and are served only through `GET /api/attachments/:id` behind the same sign-in, as an inline image or a download, never at a public address. The demo stores and serves nothing.
 - **Shipped is the leadership changelog.** It groups work by month and shows each system's latest measured result. A live system with no result for 30 days is flagged as silent.
 
 | | |
@@ -91,7 +93,9 @@ The session is a signed cookie (`__Host-bl_session`; `bl_session` on plain-http 
 ```bash
 npx wrangler secret put DEMO_DATABASE_URL     # and DATABASE_URL, GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET,
                                               # SESSION_SECRET, ALLOWED_EMAILS, WRITE_KEY, ANTHROPIC_API_KEY
-DATABASE_URL=… npm run migrate                # each database once, before the first deploy
+DATABASE_URL=… npm run migrate                # each database once, before the first deploy (and before any deploy that adds a migration:
+                                              # the Worker only migrates at the 06:00 UTC cron, so run it by hand first)
+npx wrangler r2 bucket create gtm-backlog-files   # once, for attachments; then uncomment the FILES binding in wrangler.toml
 npm run deploy                                # vite build, then wrangler deploy
 ```
 

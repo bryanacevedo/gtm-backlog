@@ -67,8 +67,8 @@ export const BUYER_PATH: readonly string[] = [
 export const BUYER_NEXT_STEP = { lead: "To run this on your own requests:", href: CONTACT_HREF, text: CONTACT_LINK_TEXT } as const;
 
 /** The empty Queue (all teams, or one team's filter): what goes here and what to do next. */
-export function queueEmptyWords(team: string | null): { text: string; hint: string } {
+export function queueEmptyWords(team: string | null, many = "teams"): { text: string; hint: string } {
   return team
-    ? { text: `No open requests from ${team}.`, hint: `A request lands here once someone accepts it in Triage and it has a score. ${team} has none open now; pick All teams to see the rest, or open Triage to decide on waiting requests.` }
+    ? { text: `No open requests from ${team}.`, hint: `A request lands here once someone accepts it in Triage and it has a score. ${team} has none open now; pick All ${many} to see the rest, or open Triage to decide on waiting requests.` }
     : { text: "No open requests.", hint: "A request lands here once someone accepts it in Triage, ranked by score. Open Triage to decide on the ones waiting." };
 }

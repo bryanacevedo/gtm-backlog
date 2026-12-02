@@ -1,6 +1,6 @@
 import { forwardRef, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal, flushSync } from "react-dom";
-import { FLOW, SILENT_AFTER_DAYS, isSilent, label, score, type Item, type ShipLogEntry, type Stage } from "../../shared/domain";
+import { FLOW, cap, SILENT_AFTER_DAYS, isSilent, label, score, type Item, type ShipLogEntry, type Stage } from "../../shared/domain";
 import type { Shared } from "../App";
 import { latestChecks, type Check } from "../../shared/checks";
 import { columnsOf, columnSums, movedTo, nearestStage, pullRequests, slotIndex, stageStep } from "../board-logic";
@@ -8,7 +8,7 @@ import { planMove } from "../forms";
 import { agoShort, fmtNum, fmtScore, isTyping, linkClick, navigate, useQueryParam } from "../lib";
 import { useRowFocus } from "../rows";
 import { getState, moveItem, useStore } from "../store";
-import { Avatar, Keys, Code, Team } from "../ui";
+import { Avatar, Keys, Code, Team, useVocab } from "../ui";
 
 const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 const noDrag = () => matchMedia("(max-width: 760px)").matches || matchMedia("(pointer: coarse)").matches;
@@ -217,6 +217,7 @@ export function Board({ shared }: { shared: Shared }) {
 
   /* ------------------------------------------------------------------ view */
 
+  const vocab = useVocab();
   const teamsHere = useMemo(() => [...new Set(data.items.filter((i) => FLOW.includes(i.stage)).map((i) => i.team))], [data.items]);
   const focusItem = focus ? data.items.find((i) => i.id === focus) : null;
   const dragItem = drag ? data.items.find((i) => i.id === drag.id) : null;
@@ -235,9 +236,9 @@ export function Board({ shared }: { shared: Shared }) {
         <span className="count">{total}</span>
         <span className="spacer" />
         <div className="actions">
-          <label className="sr-only" htmlFor="board-team">Team</label>
+          <label className="sr-only" htmlFor="board-team">{cap(vocab.one)}</label>
           <select id="board-team" className="select" style={{ width: "auto", minWidth: 150, minHeight: 30 }} value={team ?? ""} onChange={(e) => setTeam(e.target.value || null)}>
-            <option value="">All teams</option>
+            <option value="">All {vocab.many}</option>
             {teamsHere.map((t) => <option key={t}>{t}</option>)}
           </select>
         </div>

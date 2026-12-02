@@ -7,13 +7,16 @@ import type { EventRow, Item, ShipLogEntry, Stage } from "../shared/domain";
 import { DEFAULT_ACCENT, accentHover, type Settings } from "../shared/settings";
 import type { Proposal } from "../shared/scoring";
 import type { WorkLink } from "../shared/work";
+import type { Attachment } from "../shared/attachments";
 
 export interface Snapshot {
   items: Item[];
   shipLog: ShipLogEntry[];
   events: EventRow[];
   workLinks: WorkLink[];
-  meta: { demo: boolean; writeKey: boolean; now: string; settings: Settings; photos?: Record<string, string>; space?: "demo" | "real"; user?: { name: string; email: string; picture?: string } | null; signIn?: boolean };
+  /** Real space only; absent in the demo, which stores no files. */
+  attachments?: Attachment[];
+  meta: { demo: boolean; attachmentsOn?: boolean; writeKey: boolean; now: string; settings: Settings; photos?: Record<string, string>; space?: "demo" | "real"; user?: { name: string; email: string; picture?: string } | null; signIn?: boolean };
 }
 
 export interface Toast { id: number; text: string; tone: "info" | "error"; undo?: () => void; undoKey?: string }
@@ -270,5 +273,42 @@ export async function ensureProposal(itemId: string) {
   } catch (e) {
     const now = state.proposals;
     putProposals({ pending: now.pending.filter((x) => x !== itemId), unavailable: { ...now.unavailable, [itemId]: (e as Error).message } });
+  }
+}
+
+/* ------------------------------------------------------------- attachments */
+
+/** Sends one file to a card. Returns an error in words, or null. The server checks the size, count and kind again. */
+export async function uploadFile(itemId: string, file: File): Promise<string | null> {
+  try {
+    const actor = await needActor();
+    if (!actor) return "Add your name to make changes.";
+    const headers: Record<string, string> = { "x-actor": encodeURIComponent(actor) };
+    const key = safeGet(KEY_KEY);
+    if (key) headers["x-write-key"] = key;
+    let res: Response;
+    try { res = await fetch(`/api/items/${itemId}/attachments?name=${encodeURIComponent(file.name)}`, { method: "PUT", headers, body: file }); }
+    catch { return "Could not reach the backlog. Check your connection and try again."; }
+    const json = (await res.json().catch(() => ({}))) as { attachment?: Attachment; error?: string };
+    if (!res.ok || !json.attachment) return json.error ?? `The backlog answered ${res.status}.`;
+    if (state.data) set({ data: { ...state.data, attachments: [...(state.data.attachments ?? []), json.attachment] } });
+    refreshEvents();
+    return null;
+  } catch (e) {
+    return (e as Error).message;
+  }
+}
+
+export async function removeFile(file: Attachment): Promise<boolean> {
+  const before = state.data?.attachments ?? [];
+  if (state.data) set({ data: { ...state.data, attachments: before.filter((a) => a.id !== file.id) } });
+  try {
+    await call("DELETE", `/api/attachments/${file.id}`);
+    refreshEvents();
+    return true;
+  } catch (e) {
+    if (state.data) set({ data: { ...state.data, attachments: before } });
+    toast((e as Error).message, "error");
+    return false;
   }
 }

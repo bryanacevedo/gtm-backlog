@@ -11,12 +11,23 @@ export const FLOW: Stage[] = ["idea", "building", "live"];
 export const OPEN: Stage[] = ["idea", "building"];
 
 export const TEAMS = ["Sales", "SDR", "Marketing", "Field Marketing", "Demand Gen", "RevOps", "Partnerships", "Customer Success", "Ways of working"] as const;
-export type Team = (typeof TEAMS)[number];
+export type Team = string;
 
-/** The teams to offer: the known ones in their order, then any other team that already has an item (the real backlog can hold more). */
-export function teamsOf(items: { team: string }[]): string[] {
-  const extra = [...new Set(items.map((i) => i.team))].filter((t) => !(TEAMS as readonly string[]).includes(t)).sort();
-  return [...TEAMS, ...extra];
+/** The real backlog is one person's, so its "teams" are his domains (Bryan, 2026-12-01). The column and the API field stay `team`;
+    only the words and the list differ, and only in the real space. The demo keeps TEAMS. */
+export const DOMAINS = ["Desks", "GTM Backlog", "Job search", "Leandrive", "Portfolio and content", "Ways of working"] as const;
+
+/** What a space calls the grouping of its requests, and the values it offers. */
+export interface Vocab { one: string; many: string; list: readonly string[] }
+export const TEAM_VOCAB: Vocab = { one: "team", many: "teams", list: TEAMS };
+export const DOMAIN_VOCAB: Vocab = { one: "domain", many: "domains", list: DOMAINS };
+export const vocabFor = (demo: boolean): Vocab => (demo ? TEAM_VOCAB : DOMAIN_VOCAB);
+export const cap = (w: string) => w[0].toUpperCase() + w.slice(1);
+
+/** The groups to offer: the space's own list in its order, then any other value that already has an item (a real card not yet relabelled). */
+export function teamsOf(items: { team: string }[], base: readonly string[] = TEAMS): string[] {
+  const extra = [...new Set(items.map((i) => i.team))].filter((t) => !base.includes(t)).sort();
+  return [...base, ...extra];
 }
 
 /** What a request touches. Used to explain impact, not to compute it. */

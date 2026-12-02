@@ -44,8 +44,8 @@ beforeAll(async () => {
 afterAll(() => db.close());
 
 const H = { "content-type": "application/json", "x-actor": "Bryan" };
-const mk = async (app: ReturnType<typeof createApp>, title = "Alert when a champion leaves") => {
-  const res = await app.request("/api/items", { method: "POST", headers: H, body: JSON.stringify({ title, problem: "We hear about job changes months late and lose the thread with a champion.", team: "Sales", requester: "Ava", touches: ["pipeline"] }) });
+const mk = async (app: ReturnType<typeof createApp>, title = "Alert when a champion leaves", team = "Desks") => {
+  const res = await app.request("/api/items", { method: "POST", headers: H, body: JSON.stringify({ title, problem: "We hear about job changes months late and lose the thread with a champion.", team, requester: "Ava", touches: ["pipeline"] }) });
   return ((await res.json()) as { item: { id: string } }).item.id;
 };
 const fakeClient = (answer = good) => {
@@ -122,7 +122,7 @@ describe("proposals in the demo", () => {
   it("uses a stand-in, labelled as one, and never calls the model even when a key is set", async () => {
     const { client, create } = fakeClient();
     const app = createApp(() => db, { demo: true, scoring: { client } });
-    const id = await mk(app, "Clean job titles for segmentation");
+    const id = await mk(app, "Clean job titles for segmentation", "Sales");
     const r = await get(app, id);
     expect(r.proposal).toMatchObject({ source: "stand-in", model: "stand-in" });
     expect(create).not.toHaveBeenCalled();

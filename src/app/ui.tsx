@@ -3,7 +3,7 @@
 
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { label, teamsOf, type Stage } from "../shared/domain";
+import { label, teamsOf, vocabFor, type Stage, type Vocab } from "../shared/domain";
 import { AGENT_GLYPH, AGENT_NAMES, glyphById, monogram, resolveTeamGlyphs, type TeamGlyphState } from "../shared/glyphs";
 import { pickPhoto } from "../shared/settings";
 import { dismiss, useStore } from "./store";
@@ -38,11 +38,17 @@ export function StageSelect({ stage, silent = false, moves, onMove }: { stage: S
 
 /* A team tile is one colour for every team: the accent, with the accent's own ink for the glyph (Bryan, 2026-11-13: "no color wins").
    What tells teams apart is the glyph, from a closed set of sixteen (shared/glyphs.ts), and no two teams share one. */
+/** What this space calls its groups: teams in the demo, domains in the real backlog. */
+export function useVocab(): Vocab {
+  return vocabFor(useStore((s) => s.data?.meta.demo ?? true));
+}
+
 let glyphCache: { stored: unknown; teams: string; out: TeamGlyphState } | null = null;
 export function useTeamGlyphs(): TeamGlyphState {
   const stored = useStore((s) => s.data?.meta.settings.team_glyphs);
   const items = useStore((s) => s.data?.items);
-  const teams = teamsOf(items ?? []);
+  const vocab = useVocab();
+  const teams = teamsOf(items ?? [], vocab.list);
   const key = teams.join("|");
   if (!glyphCache || glyphCache.stored !== stored || glyphCache.teams !== key) glyphCache = { stored, teams: key, out: resolveTeamGlyphs(stored, teams) };
   return glyphCache.out;

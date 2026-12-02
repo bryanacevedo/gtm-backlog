@@ -65,7 +65,8 @@ const get = (path: string, cookies: Record<string, string> = {}, headers: Record
 const send = (method: string, path: string, body: unknown, cookies: Record<string, string> = {}, headers: Record<string, string> = {}) =>
   app.request(`${ORIGIN}${path}`, { method, body: JSON.stringify(body), headers: { "content-type": "application/json", origin: ORIGIN, cookie: cookieHeader(cookies), ...headers } });
 const titles = async (res: Response) => ((await res.json()) as { items: { title: string }[] }).items.map((i) => i.title);
-const newItem = (title: string) => ({ title, problem: "p", requester: "Someone", team: "Sales" });
+/** The real space takes domains; the demo takes teams. */
+const newItem = (title: string, team = "Sales") => ({ title, problem: "p", requester: "Someone", team });
 const count = async (db: Db, title: string) => (await db.query<{ n: number }>("SELECT count(*)::int AS n FROM items WHERE title = $1", [title]))[0].n;
 
 /** Runs the whole sign-in against the fake Google. Returns the callback response and the cookies it set. */
@@ -369,7 +370,7 @@ describe("the real space", () => {
     expect(state.items.map((i) => i.title)).not.toContain("DEMO-SAMPLE");
     expect(state.meta).toMatchObject({ space: "real", demo: false, user: { name: "Bryan A" } });
     // The browser's own x-actor is ignored: the audit trail is who signed in.
-    const res = await send("POST", "/api/items", newItem("real-write"), cookies, { "x-actor": "Someone Else" });
+    const res = await send("POST", "/api/items", newItem("real-write", "Desks"), cookies, { "x-actor": "Someone Else" });
     expect(res.status).toBe(201);
     expect(await count(realDb, "real-write")).toBe(1);
     expect(await count(demoDb, "real-write")).toBe(0);
@@ -385,8 +386,8 @@ describe("the real space", () => {
   it("still opens to a script with the write key, which must name who it is", async () => {
     const headers = { "x-write-key": "team-key" };
     expect(await titles(await get("/api/state", {}, headers))).toContain("REAL-SECRET");
-    expect((await send("POST", "/api/items", newItem("script-write"), {}, headers)).status).toBe(400);
-    expect((await send("POST", "/api/items", newItem("script-write"), {}, { ...headers, "x-actor": "Importer" })).status).toBe(201);
+    expect((await send("POST", "/api/items", newItem("script-write", "Desks"), {}, headers)).status).toBe(400);
+    expect((await send("POST", "/api/items", newItem("script-write", "Desks"), {}, { ...headers, "x-actor": "Importer" })).status).toBe(201);
     expect(await count(realDb, "script-write")).toBe(1);
     expect((await realDb.query<{ actor: string }>("SELECT actor FROM events ORDER BY at DESC LIMIT 1"))[0].actor).toBe("script: Importer");
   });

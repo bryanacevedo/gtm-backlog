@@ -12,6 +12,7 @@ import { Hono, type Context } from "hono";
 import { createApp, type Space } from "./app.ts";
 import { cleanPicture, crossSite, mountAuth, renderSignin, safeEqual, sessionFrom, viewingDemo, type AuthConfig } from "./auth.ts";
 import type { Db } from "./db.ts";
+import type { BlobStore } from "./files.ts";
 import { signinAccentCss, signinPathsHtml, signinQueueHtml } from "./signin-queue.ts";
 import { accentError, normalizeHex } from "../shared/settings.ts";
 
@@ -27,6 +28,8 @@ export interface HostedDeps {
   accent?: string;
   /** GITHUB_TOKEN, for looking up pasted pull requests in the real space. */
   githubToken?: string;
+  /** Where attachment bytes live; real space only. Unset turns attachments off. */
+  files?: BlobStore;
   fetch?: typeof fetch;
   now?: () => number;
   /** dist/signin.html, with a `<!--message-->` slot. */
@@ -92,6 +95,6 @@ export function createHosted(d: HostedDeps) {
     return { db: d.demoDb, demo: true, meta: { ...meta, space: "demo", user: user ? { name: user.name, email: user.email, picture: cleanPicture(user.picture) } : null } };
   };
 
-  app.route("/", createApp(() => d.demoDb, { writeKey: d.writeKey, demo: true, resolve, accent: d.accent, githubToken: d.githubToken, anthropicKey: d.anthropicKey, fetch: d.fetch }));
+  app.route("/", createApp(() => d.demoDb, { writeKey: d.writeKey, demo: true, resolve, accent: d.accent, githubToken: d.githubToken, anthropicKey: d.anthropicKey, files: d.files, fetch: d.fetch }));
   return app;
 }

@@ -8,13 +8,15 @@ import { Hono, type Context } from "hono";
 import type { Db } from "./db.ts";
 import { safeEqual } from "./safe.ts";
 import {
-  TEAMS, TOUCHES, canLogResults, label, moveError, validateInputs,
+  TOUCHES, canLogResults, vocabFor, label, moveError, validateInputs,
   type EventRow, type Item, type ShipLogEntry, type Stage,
 } from "../shared/domain.ts";
 import { DEFAULT_ACCENT, accentError, checkPhoto, checkSetting, normalizeHex, SETTING_KEYS, type SettingKey, type Settings } from "../shared/settings.ts";
 import { DEFAULT_MODEL, PROMPT_VERSION, PROPOSAL_COLS, loadExamples, makeClient, proposeWithClaude, saveProposal, standIn, type ScoringClient } from "./scoring.ts";
 import type { Proposal } from "../shared/scoring.ts";
 import { CHECK_SQL } from "../shared/checks.ts";
+import { ALLOWED_WORDS, MAX_FILES_PER_CARD, MAX_FILE_BYTES, MAX_TOTAL_BYTES, cleanName, isInline, sniff, type Attachment } from "../shared/attachments.ts";
+import type { BlobStore } from "./files.ts";
 import { kindWord, parseWorkLink, readPullRequest, type WorkLink } from "../shared/work.ts";
 
 /** Which data space a request reaches, decided by the caller's credentials and nothing the request names. */
@@ -43,6 +45,8 @@ export interface AppConfig {
   anthropicKey?: string;
   /** Replaceable in tests: the model client for proposed scores, and the model's name. */
   scoring?: { client?: ScoringClient; model?: string };
+  /** Where attachment bytes live (R2 on the Worker, a folder on Node). Real space only; unset turns attachments off. */
+  files?: BlobStore;
   /** Replaceable in tests. */
   fetch?: typeof fetch;
   /** Hosted mode: choose the space per request (or answer with a Response, such as a refusal). */
@@ -55,6 +59,7 @@ const ITEM_COLS = `id, title, problem, team, requester, touches, link, stage::te
   created_at, updated_at, stage_changed_at`;
 
 const WORK_COLS = "id, item_id, kind, url, title, state, meta, created_at, created_by";
+const ATT_COLS = "id, item_id, name, content_type, size, created_at, created_by";
 const LOG_COLS = "id, item_id, date::text AS date, metric, value, unit, note, source_url, created_at";
 
 const SLOW_STATE_MS = 2000;
@@ -64,7 +69,7 @@ const spanName = (sql: string) => /\bFROM\s+(\w+)/i.exec(sql)?.[1] ?? "query";
 const newId = (p: string) => `${p}_${crypto.randomUUID().replace(/-/g, "").slice(0, 12)}`;
 const isUrl = (s: unknown) => typeof s === "string" && /^https?:\/\/\S+$/.test(s);
 const text = (s: unknown) => (typeof s === "string" ? s.trim() : "");
-const bad = (msg: string, status: 400 | 401 | 403 | 404 | 409 | 503 = 400) => Response.json({ error: msg }, { status });
+const bad = (msg: string, status: 400 | 401 | 403 | 404 | 409 | 411 | 413 | 415 | 503 = 400) => Response.json({ error: msg }, { status });
 
 export function createApp(getDb: () => Db | Promise<Db>, cfg: AppConfig) {
   const app = new Hono<Ctx>();
@@ -185,11 +190,12 @@ export function createApp(getDb: () => Db | Promise<Db>, cfg: AppConfig) {
     const spans: { name: string; ms: number }[] = [];
     const q: Db["query"] = async (text, params) => {
       const t = performance.now();
-      try { return await db.query(text, params) as never; } finally { spans.push({ name: spanName(text), ms: performance.now() - t }); }
+      try { return await db.query(text, params); } finally { spans.push({ name: spanName(text), ms: performance.now() - t }); }
     };
     const rows = settingRows(q, db);
     // All reads at once: items, ship log, events, work links, and the one settings read (settings and photos share it).
-    const [items, shipLog, events, workLinks, settings, photos] = await Promise.all([
+    const demo = c.get("space").demo;
+    const [items, shipLog, events, workLinks, settings, photos, attachments] = await Promise.all([
       q<Item>(`SELECT ${ITEM_COLS} FROM items`),
       q<ShipLogEntry>(`SELECT ${LOG_COLS} FROM ship_log ORDER BY date DESC, created_at DESC`),
       // The latest 400 events, plus each item's latest check however old (a card shows it; src/shared/checks.ts).
@@ -200,11 +206,13 @@ export function createApp(getDb: () => Db | Promise<Db>, cfg: AppConfig) {
       q<WorkLink>(`SELECT ${WORK_COLS} FROM work_links ORDER BY created_at DESC`),
       readSettings(db, rows),
       readPhotos(db, rows),
+      // The demo stores no files, so it is never asked (and its payload stays as it was).
+      demo ? Promise.resolve(undefined) : q<Attachment>(`SELECT ${ATT_COLS} FROM attachments ORDER BY created_at`),
     ]);
     const total = performance.now() - t0;
     c.header("Server-Timing", [`total;dur=${total.toFixed(1)}`, `queries;desc="${spans.length}"`, ...spans.map((s, i) => `q${i + 1}-${s.name};dur=${s.ms.toFixed(1)}`)].join(", "));
     if (total > SLOW_STATE_MS) console.warn(`Slow /api/state: ${Math.round(total)} ms, ${spans.length} queries (${spans.map((s) => `${s.name} ${Math.round(s.ms)} ms`).join(", ")}).`);
-    return c.json({ items, shipLog, events, workLinks, meta: { demo: c.get("space").demo, writeKey: !cfg.resolve && Boolean(cfg.writeKey), now: new Date().toISOString(), settings, photos, ...c.get("space").meta } });
+    return c.json({ items, shipLog, events, workLinks, ...(attachments ? { attachments } : {}), meta: { demo, ...(demo ? {} : { attachmentsOn: Boolean(cfg.files) }), writeKey: !cfg.resolve && Boolean(cfg.writeKey), now: new Date().toISOString(), settings, photos, ...c.get("space").meta } });
   });
 
   app.get("/api/health", async (c) => {
@@ -221,7 +229,8 @@ export function createApp(getDb: () => Db | Promise<Db>, cfg: AppConfig) {
     if (!title) return bad("Give the request a title.");
     if (!problem) return bad("Describe the problem in a sentence or two.");
     if (!requester) return bad("Say who is asking.");
-    if (!(TEAMS as readonly string[]).includes(team)) return bad("Pick the team that is asking.");
+    const words = vocabFor(c.get("space").demo);
+    if (!words.list.includes(team)) return bad(words.one === "team" ? "Pick the team that is asking." : "Pick the domain this belongs to.");
     const touches = Array.isArray(b.touches) ? b.touches.filter((t) => (TOUCHES as readonly unknown[]).includes(t)) : [];
     const link = text(b.link) || null;
     if (link && !isUrl(link)) return bad("The link must start with http:// or https://.");
@@ -268,7 +277,10 @@ export function createApp(getDb: () => Db | Promise<Db>, cfg: AppConfig) {
     const invalid = validateInputs(patch);
     if (invalid) return bad(invalid);
     for (const k of ["title", "problem", "requester"] as const) if (k in patch && !text(patch[k])) return bad(`The ${k} cannot be empty.`);
-    if ("team" in patch && !(TEAMS as readonly unknown[]).includes(patch.team)) return bad("Pick one of the listed teams.");
+    if ("team" in patch) {
+      const words = vocabFor(c.get("space").demo);
+      if (!words.list.includes(String(patch.team))) return bad(`Pick one of the listed ${words.many}.`);
+    }
     if ("touches" in patch) {
       if (!Array.isArray(patch.touches)) return bad("Touches is a list.");
       patch.touches = patch.touches.filter((t) => (TOUCHES as readonly unknown[]).includes(t));
@@ -291,7 +303,7 @@ export function createApp(getDb: () => Db | Promise<Db>, cfg: AppConfig) {
       if (confirm || changed.some((k) => SCORE.has(k))) { extra.push("scored_at = now()"); sets.scored_by = actor; }
       const keys = Object.keys(sets);
       await q(`UPDATE items SET ${[...keys.map((k, i) => `${k} = $${i + 2}`), ...extra].join(", ")} WHERE id = $1`, [item.id, ...keys.map((k) => sets[k])]);
-      await event(q, item.id, actor, "edited", changed.length ? `Changed ${changed.map((k) => NAME[k] ?? k).join(", ")}` : "Confirmed the score");
+      await event(q, item.id, actor, "edited", changed.length ? `Changed ${changed.map((k) => (k === "team" && !c.get("space").demo ? "domain" : NAME[k] ?? k)).join(", ")}` : "Confirmed the score");
       return { item: await one(q, item.id) };
     });
     return "error" in result ? result.error! : c.json({ item: result.item });
@@ -434,6 +446,85 @@ export function createApp(getDb: () => Db | Promise<Db>, cfg: AppConfig) {
       return { ok: true };
     });
     return "error" in result ? result.error! : c.json({ ok: true });
+  });
+
+  /* --------------------------------------------------------- attachments
+     Bytes live in the file store under a key the server makes (att_ and random hex) and keeps in the database row of the space
+     that asked. A file is never read by a key from the URL or from its name: GET looks the id up in the caller's own space first
+     (an anonymous visitor is in the demo, which has none), so the demo cannot reach a real file. No public address exists. */
+
+  const noFiles = (c: Context<Ctx>) =>
+    c.get("space").demo ? bad("The demo does not store files.", 403) : !cfg.files ? bad("Attachments are not set up on this server.", 503) : null;
+
+  app.put("/api/items/:id/attachments", async (c) => {
+    const off = noFiles(c);
+    if (off) return off;
+    const name = cleanName(c.req.query("name") ?? "");
+    if (!name) return bad("The file has no name.");
+    const declared = Number(c.req.header("content-length") ?? NaN);
+    if (!Number.isFinite(declared)) return bad("Send the file with its size.", 411);
+    if (declared > MAX_FILE_BYTES) return bad(`That file is over ${MAX_FILE_BYTES / 1024 / 1024} MB.`, 413);
+    const bytes = new Uint8Array(await c.req.arrayBuffer());
+    if (bytes.byteLength > MAX_FILE_BYTES) return bad(`That file is over ${MAX_FILE_BYTES / 1024 / 1024} MB.`, 413);
+    const kind = sniff(bytes, name);
+    if ("error" in kind) return bad(kind.error, 415);
+    const actor = c.get("actor"), db = dbOf(c), id = newId("att"), key = `att_${crypto.randomUUID().replace(/-/g, "")}`;
+    const files = cfg.files!;
+    await files.put(key, bytes);
+    try {
+      const result = await db.tx(async (q) => {
+        const item = await one(q, c.req.param("id"));
+        if (!item) return { error: bad("That item no longer exists.", 404) };
+        const [t] = await q<{ n: number; total: number }>("SELECT count(*)::int AS n, coalesce(sum(size), 0)::bigint AS total FROM attachments");
+        const [mine] = await q<{ n: number }>("SELECT count(*)::int AS n FROM attachments WHERE item_id = $1", [item.id]);
+        if (mine.n >= MAX_FILES_PER_CARD) return { error: bad(`A card holds at most ${MAX_FILES_PER_CARD} files. Remove one first.`, 409) };
+        if (Number(t.total) + bytes.byteLength > MAX_TOTAL_BYTES) return { error: bad("The backlog's file space is full. Remove a file first.", 409) };
+        await q("INSERT INTO attachments (id, item_id, name, content_type, size, storage_key, created_by) VALUES ($1, $2, $3, $4, $5, $6, $7)", [id, item.id, name, kind.type, bytes.byteLength, key, actor]);
+        await q("UPDATE items SET updated_at = now() WHERE id = $1", [item.id]);
+        await event(q, item.id, actor, "edited", `Added the file ${name}`);
+        return { attachment: (await q<Attachment>(`SELECT ${ATT_COLS} FROM attachments WHERE id = $1`, [id]))[0] };
+      });
+      if ("error" in result) { await files.delete(key).catch(() => {}); return result.error!; }
+      return c.json({ attachment: result.attachment }, 201);
+    } catch (e) {
+      await files.delete(key).catch(() => {});
+      throw e;
+    }
+  });
+
+  app.get("/api/attachments/:id", async (c) => {
+    if (c.get("space").demo) return bad("That file is not here.", 404);
+    const files = cfg.files;
+    if (!files) return bad("Attachments are not set up on this server.", 503);
+    const [row] = await dbOf(c).query<{ name: string; content_type: string; size: number; storage_key: string }>("SELECT name, content_type, size, storage_key FROM attachments WHERE id = $1", [c.req.param("id")]);
+    if (!row) return bad("That file is not here.", 404);
+    const body = await files.get(row.storage_key);
+    if (!body) return bad("That file is not here.", 404);
+    const ascii = row.name.replace(/[^\x20-\x7e]/g, "_").replace(/["\\]/g, "_");
+    const inline = isInline(row.content_type);
+    return new Response(body as BodyInit, { headers: {
+      "content-type": row.content_type, "content-length": String(row.size),
+      "content-disposition": `${inline ? "inline" : "attachment"}; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(row.name)}`,
+      "x-content-type-options": "nosniff", "content-security-policy": "default-src 'none'; sandbox", "cache-control": "private, no-store",
+    } });
+  });
+
+  app.delete("/api/attachments/:id", async (c) => {
+    const off = noFiles(c);
+    if (off) return off;
+    const actor = c.get("actor");
+    const db = dbOf(c);
+    const result = await db.tx(async (q) => {
+      const [row] = await q<{ id: string; item_id: string; name: string; storage_key: string }>("SELECT id, item_id, name, storage_key FROM attachments WHERE id = $1", [c.req.param("id")]);
+      if (!row) return { error: bad("That file is already gone.", 404) };
+      await q("DELETE FROM attachments WHERE id = $1", [row.id]);
+      await q("UPDATE items SET updated_at = now() WHERE id = $1", [row.item_id]);
+      await event(q, row.item_id, actor, "edited", `Removed the file ${row.name}`);
+      return { key: row.storage_key };
+    });
+    if ("error" in result) return result.error!;
+    await cfg.files!.delete(result.key).catch((e) => console.error("Could not delete a stored file:", e)); // the row is gone, so nothing points at it
+    return c.json({ ok: true });
   });
 
   /* ------------------------------------------------------------ settings */

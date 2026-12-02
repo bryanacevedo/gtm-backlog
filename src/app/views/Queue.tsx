@@ -1,23 +1,24 @@
 import { useMemo } from "react";
-import { OPEN, SCORE_HELP, isScoreStale, rank, score, teamsOf, type Item } from "../../shared/domain";
+import { OPEN, SCORE_HELP, isScoreStale, rank, score, teamsOf, cap, type Item } from "../../shared/domain";
 import type { Shared } from "../App";
 import { agoShort, daysSince, fmtNum, fmtScore, linkClick, navigate, useQueryParam } from "../lib";
 import { useRowFocus } from "../rows";
 import { useStore } from "../store";
 import { VALUE_LINE, queueEmptyWords } from "../../shared/words";
-import { Avatar, Empty, StageLabel, Code, Team, Tip } from "../ui";
+import { Avatar, Empty, StageLabel, Code, Team, Tip, useVocab } from "../ui";
 
 export function Queue({ shared }: { shared: Shared }) {
   const data = useStore((s) => s.data)!;
   const flash = useStore((s) => s.flash);
   const [team, setTeam] = useQueryParam("team");
   const now = new Date();
+  const vocab = useVocab();
 
   const open = useMemo(() => rank(data.items.filter((i) => OPEN.includes(i.stage))), [data.items]);
   const shown = team ? open.filter((i) => i.team === team) : open;
   const building = shown.filter((i) => i.stage === "building").length;
   const unscored = shown.filter((i) => score(i) == null).length;
-  const teams = useMemo(() => teamsOf(open).filter((t) => open.some((i) => i.team === t)), [open]);
+  const teams = useMemo(() => teamsOf(open, vocab.list).filter((t) => open.some((i) => i.team === t)), [open, vocab]);
   const [focus, setFocus] = useRowFocus(shown.map((i) => i.id));
 
   return (
@@ -29,9 +30,9 @@ export function Queue({ shared }: { shared: Shared }) {
         <span className="sub">{building} building{unscored ? ` · ${unscored} unscored` : ""}</span>
         {teams.length > 0 && (
           <div className="actions team-filter">
-            <label className="sr-only" htmlFor="queue-team">Team</label>
+            <label className="sr-only" htmlFor="queue-team">{cap(vocab.one)}</label>
             <select id="queue-team" className="select" value={team ?? ""} onChange={(e) => setTeam(e.target.value || null)}>
-              <option value="">All teams</option>
+              <option value="">All {vocab.many}</option>
               {teams.map((t) => <option key={t}>{t}</option>)}
             </select>
           </div>
@@ -42,9 +43,9 @@ export function Queue({ shared }: { shared: Shared }) {
       {shown.length === 0 ? (
         <Empty action={<span className="empty-actions">
           <a className="btn quiet compact" href="/triage" onClick={linkClick("/triage")}>Open Triage</a>
-          {team && <button className="btn quiet compact" type="button" onClick={() => setTeam(null)}>All teams</button>}
+          {team && <button className="btn quiet compact" type="button" onClick={() => setTeam(null)}>All {vocab.many}</button>}
         </span>}>
-          <b>{queueEmptyWords(team).text}</b> {queueEmptyWords(team).hint}
+          <b>{queueEmptyWords(team, vocab.many).text}</b> {queueEmptyWords(team, vocab.many).hint}
         </Empty>
       ) : (
         <div className="table-wrap">
@@ -53,7 +54,7 @@ export function Queue({ shared }: { shared: Shared }) {
               <tr>
                 <th scope="col" className="pin pin-1">#</th>
                 <th scope="col" className="pin pin-2 title">Request</th>
-                <th scope="col">Team</th>
+                <th scope="col">{cap(vocab.one)}</th>
                 <th scope="col" className="stage-col">Stage</th>
                 <th scope="col" className="num"><Tip lines={SCORE_HELP.score}>Score</Tip></th>
                 <th scope="col" className="num col-inputs"><Tip lines={SCORE_HELP.impact}>Impact</Tip></th>

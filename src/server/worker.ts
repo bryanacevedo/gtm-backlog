@@ -15,6 +15,7 @@ import { seedSql } from "./seed.ts";
 import { keepAlive } from "./nightly.ts";
 import { MIGRATIONS } from "./migrations-bundle.ts";
 import { isFile, sameDatabase } from "./worker-rules.ts";
+import { r2Store, type R2Like } from "./files.ts";
 
 export interface Env {
   /** The demo's database. Reset every night; never point it at the real one. */
@@ -31,6 +32,8 @@ export interface Env {
   PUBLIC_URL?: string;
   ALLOWED_EMAILS?: string;
   ALLOWED_DOMAIN?: string;
+  /** The private R2 bucket for attachments (wrangler.toml binding). Unset turns attachments off. */
+  FILES?: R2Like;
   ASSETS: { fetch(req: Request): Promise<Response> };
 }
 interface Ctx { waitUntil(p: Promise<unknown>): void }
@@ -91,6 +94,7 @@ export default {
       demoDb, realDb, auth,
       writeKey: env.WRITE_KEY || undefined, accent: env.ACCENT || undefined, githubToken: env.GITHUB_TOKEN || undefined,
       anthropicKey: env.ANTHROPIC_API_KEY || undefined,
+      files: env.FILES ? r2Store(env.FILES) : undefined,
       // Workers throw "Illegal invocation" when the global fetch is called as a method of another object (deps.fetch(...)),
       // which is how sign-in and the GitHub lookups call it. A wrapper keeps `this` right.
       fetch: (input, init) => fetch(input, init),
