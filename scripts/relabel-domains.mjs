@@ -14,7 +14,7 @@ const args = process.argv.slice(2);
 const flag = (n) => { const i = args.indexOf(n); return i < 0 ? null : (args[i + 1] ?? true); };
 const url = process.env.DATABASE_URL || process.env.GTM_BACKLOG_DATABASE_URL;
 if (!url) { console.error("Set DATABASE_URL."); process.exit(1); }
-const DOMAINS = ["Desks", "GTM Backlog", "Job search", "Leandrive", "Portfolio and content", "Ways of working"];
+const DOMAINS = ["Desks", "GTM Backlog", "Job search", "Leandrive", "Portfolio and content", "Terms of the World", "Ways of working"];
 const mapping = JSON.parse(readFileSync(new URL("./domain-mapping.json", import.meta.url), "utf8"));
 const bad = Object.entries(mapping).filter(([, d]) => !DOMAINS.includes(d));
 if (bad.length) { console.error("Mapping names unknown domains:", bad); process.exit(1); }

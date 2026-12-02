@@ -15,7 +15,7 @@ export type Team = string;
 
 /** The real backlog is one person's, so its "teams" are his domains (Bryan, 2026-12-01). The column and the API field stay `team`;
     only the words and the list differ, and only in the real space. The demo keeps TEAMS. */
-export const DOMAINS = ["Desks", "GTM Backlog", "Job search", "Leandrive", "Portfolio and content", "Ways of working"] as const;
+export const DOMAINS = ["Desks", "GTM Backlog", "Job search", "Leandrive", "Portfolio and content", "Terms of the World", "Ways of working"] as const;
 
 /** What a space calls the grouping of its requests, and the values it offers. */
 export interface Vocab { one: string; many: string; list: readonly string[] }

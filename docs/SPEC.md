@@ -52,7 +52,7 @@ Nobody types a score. The app ranks with a shared function, and Postgres carries
 
 ## Domains, attachments
 
-- **Domains.** The demo groups requests by team. The real backlog is one person's, so it groups by domain (Desks, GTM Backlog, Job search, Leandrive, Portfolio and content, Ways of working): the same field (`team`), another list and other words, chosen by the space. The server validates against the space's own list.
+- **Domains.** The demo groups requests by team. The real backlog is one person's, so it groups by domain (Desks, GTM Backlog, Job search, Leandrive, Portfolio and content, Terms of the World, Ways of working): the same field (`team`), another list and other words, chosen by the space. The server validates against the space's own list.
 - **Attachments (real space only).** A card holds up to 5 files, 10 MB each, 200 MB in all: images (JPG, PNG, GIF, WebP, HEIC), PDF, Word, Excel, PowerPoint, text, CSV, Markdown. A file is what its first bytes say; SVG, HTML, scripts and archives are refused. Files are private (stored in R2 under a server-made key, read only through the API behind the sign-in; images show inline, everything else downloads; `nosniff` and a sandboxing CSP on every reply). Adding or removing a file is logged in the card's activity; removing a file deletes its bytes (the one place something is truly deleted). The demo stores no files.
 
 ## Views

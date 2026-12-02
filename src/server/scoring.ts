@@ -10,7 +10,7 @@ import { IMPACT_RUBRIC, type Item } from "../shared/domain.ts";
 import { SCORE_FIELDS, checkDrafted, type Drafted, type Proposal } from "../shared/scoring.ts";
 import type { Db } from "./db.ts";
 
-export const PROMPT_VERSION = "v1";
+export const PROMPT_VERSION = "v2";
 /** A fast model: the proposal is one short structured answer. Override with SCORING_MODEL (measured in scripts/eval-scoring.mjs). */
 export const DEFAULT_MODEL = "claude-haiku-5-5";
 
@@ -106,12 +106,12 @@ export async function loadExamples(db: Db, skipItem?: string): Promise<Example[]
 
 const sc = (v: Example["final"]) => `impact ${v.impact}, reach ${v.reach}, confidence ${v.confidence}, effort ${v.effort_days} days`;
 export const examplesText = (ex: Example[]): string => ex.length
-  ? `Past requests from this backlog and the scores this person settled on:\n\n${ex.map((e, i) => `Example ${i + 1}: ${e.title}\nTeam: ${e.team}. Touches: ${e.touches.join(", ") || "nothing named"}.\nProblem: ${e.problem}\nFinal scores: ${sc(e.final)}.${e.was ? `\nI had proposed ${sc(e.was)}, and they changed it to the final scores: learn from the change.` : ""}`).join("\n\n")}`
+  ? `Past requests from this backlog and the scores this person settled on:\n\n${ex.map((e, i) => `Example ${i + 1}: ${e.title}\nDomain: ${e.team}. Touches: ${e.touches.join(", ") || "nothing named"}.\nProblem: ${e.problem}\nFinal scores: ${sc(e.final)}.${e.was ? `\nI had proposed ${sc(e.was)}, and they changed it to the final scores: learn from the change.` : ""}`).join("\n\n")}`
   : "There are no past decisions yet. Rely on the rubric and say so by listing guesses where you have nothing to go on.";
 
 export type Req = { title: string; problem: string; team: string; touches: string[]; link: string | null; requester: string };
 const requestText = (i: Req) =>
-  `Propose scores for this request.\n\nTitle: ${i.title}\nTeam: ${i.team}\nAsked by: ${i.requester}\nTouches: ${i.touches.join(", ") || "nothing named"}\nLink: ${i.link ? "yes, a source thread is attached" : "none"}\nProblem: ${i.problem}`;
+  `Propose scores for this request.\n\nTitle: ${i.title}\nDomain: ${i.team}\nAsked by: ${i.requester}\nTouches: ${i.touches.join(", ") || "nothing named"}\nLink: ${i.link ? "yes, a source thread is attached" : "none"}\nProblem: ${i.problem}`;
 
 /* ------------------------------------------------------------------ Claude */
 

@@ -192,3 +192,16 @@ describe("review fixes", () => {
     await old.close();
   });
 });
+
+describe("the live relabel mapping", () => {
+  it("names only listed domains, and the seven are in order", async () => {
+    const { readFileSync } = await import("node:fs");
+    const map = JSON.parse(readFileSync(new URL("../scripts/domain-mapping.json", import.meta.url), "utf8")) as Record<string, string>;
+    expect(DOMAINS).toEqual(["Desks", "GTM Backlog", "Job search", "Leandrive", "Portfolio and content", "Terms of the World", "Ways of working"]);
+    for (const [id, d] of Object.entries(map)) expect(DOMAINS as readonly string[], id).toContain(d);
+    expect(map.bl_193).toBe("Terms of the World");
+    expect(Object.values(map).filter((d) => d === "Ways of working")).toHaveLength(6);
+    const script = readFileSync(new URL("../scripts/relabel-domains.mjs", import.meta.url), "utf8");
+    for (const d of DOMAINS) expect(script).toContain(`"${d}"`);
+  });
+});
