@@ -162,12 +162,13 @@ function ListEditor({ kind }: { kind: "domains" | "touches" }) {
   const noun = kind === "domains" ? "domain" : "touch";
   const [editing, setEditing] = useState<string | null>(null);
   const [text, setText] = useState("");
+  const [adder, setAdder] = useState("");
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const run = async (f: () => Promise<string | null>) => { setBusy(true); const m = await f(); setBusy(false); setErr(m); return !m; };
   const rename = async (from: string) => { const to = text.trim().replace(/\s+/g, " "); if (!to || to === from) { setEditing(null); return; } if (await run(() => renameListItem(kind, from, to))) setEditing(null); };
   const remove = async (w: string) => { if (await run(() => saveSetting(kind, base.filter((x) => x !== w) as never))) toast(`Removed ${w}`); };
-  const add = async () => { const w = text.trim().replace(/\s+/g, " "); if (!w) return; if (shown.some((x) => x.toLowerCase() === w.toLowerCase())) { setErr(`${w} is already in the list.`); return; } if (await run(() => saveSetting(kind, [...base, w] as never))) setText(""); };
+  const add = async () => { const w = adder.trim().replace(/\s+/g, " "); if (!w) return; if (shown.some((x) => x.toLowerCase() === w.toLowerCase())) { setErr(`${w} is already in the list.`); return; } if (await run(() => saveSetting(kind, [...base, w] as never))) setAdder(""); };
   return (
     <section className="set-block" aria-labelledby={`set-${kind}`}>
       <h3 id={`set-${kind}`}>{kind === "domains" ? "Edit domains" : "Touches"}</h3>
@@ -178,7 +179,7 @@ function ListEditor({ kind }: { kind: "domains" | "touches" }) {
             <div key={w} className="team-row list-row">
               {editing === w ? (
                 <>
-                  <input className="input" aria-label={`Rename ${w}`} value={text} maxLength={40} autoFocus autoComplete="off" onChange={(e) => setText(e.target.value)}
+                  <input className="input" data-own-escape aria-label={`Rename ${w}`} value={text} maxLength={40} autoFocus autoComplete="off" onChange={(e) => setText(e.target.value)}
                     onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); void rename(w); } else if (e.key === "Escape") { e.stopPropagation(); setEditing(null); setErr(null); } }} />
                   <button type="button" className="btn primary compact" disabled={busy} onClick={() => void rename(w)}>Save</button>
                   <button type="button" className="btn quiet compact" onClick={() => { setEditing(null); setErr(null); }}>Cancel</button>
@@ -196,9 +197,9 @@ function ListEditor({ kind }: { kind: "domains" | "touches" }) {
         })}
       </div>
       <div className="edit-row">
-        <input className="input" aria-label={`New ${noun}`} value={editing ? "" : text} disabled={!!editing} maxLength={40} autoComplete="off" placeholder={`New ${noun}`} onChange={(e) => setText(e.target.value)}
+        <input className="input" aria-label={`New ${noun}`} value={adder} disabled={!!editing} maxLength={40} autoComplete="off" placeholder={`New ${noun}`} onChange={(e) => setAdder(e.target.value)}
           onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); void add(); } }} />
-        <button type="button" className="btn compact" disabled={busy || !!editing || !text.trim()} onClick={() => void add()}>Add {noun}</button>
+        <button type="button" className="btn compact" disabled={busy || !!editing || !adder.trim()} onClick={() => void add()}>Add {noun}</button>
       </div>
       <span className="error-text" role={err ? "alert" : undefined}>{err}</span>
     </section>

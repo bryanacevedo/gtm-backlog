@@ -102,7 +102,37 @@ describe("editing the real lists", () => {
     const app = real();
     const cur = (await state(app)).meta.settings.touches!;
     expect((await put(app, "touches", [...cur, "Calm"])).status).toBe(200);
-    expect(await db.query("SELECT 1 FROM items WHERE 'events-desk' = ANY(touches)")).not.toHaveLength(0);
+    const r = await app.request("/api/items/bl_old", { method: "PATCH", headers: H, body: JSON.stringify({ touches: ["events-desk"] }) });
+    expect(((await r.json()) as { item: { touches: string[] } }).item.touches).toEqual(["events-desk"]);
+    expect((await state(app)).meta.settings.touches).not.toContain("events-desk");
+  });
+  it("renaming onto an existing word in another case merges onto its spelling and keeps the list valid", async () => {
+    const app = real();
+    await make(app, "Leandrive", [], "Case card");
+    expect((await rename(app, "domains", "Leandrive", "desks")).status).toBe(200);
+    const s = await state(app);
+    expect(s.items.some((i) => i.team === "desks")).toBe(false);
+    expect(s.meta.settings.domains).not.toContain("desks");
+    expect(s.meta.settings.domains).not.toContain("Leandrive");
+    expect((await put(app, "domains", s.meta.settings.domains)).status).toBe(200);
+    expect((await put(app, "domains", [...s.meta.settings.domains!, "Leandrive"])).status).toBe(200);
+  });
+  it("a rename keeps each card's touch order, and moves a domain's glyph with it", async () => {
+    const app = real();
+    const c = await make(app, "Desks", ["Revenue", "Learning", "Time saved"], "Order card");
+    expect((await rename(app, "touches", "Learning", "Learn")).status).toBe(200);
+    expect((await state(app)).items.find((i) => i.id === c.item!.id)!.touches).toEqual(["Revenue", "Learn", "Time saved"]);
+    await db.query("INSERT INTO settings (key, value) VALUES ('team_glyphs', $1::text::jsonb) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value", [JSON.stringify({ "Job search": "bolt" })]);
+    expect((await rename(app, "domains", "Job search", "Hunt")).status).toBe(200);
+    const g = await db.query<{ v: Record<string, string> }>("SELECT value AS v FROM settings WHERE key = 'team_glyphs'");
+    expect(g[0].v).toEqual({ Hunt: "bolt" });
+  });
+  it("renaming to the same name changes nothing, and a case-only list edit that strands cards is refused", async () => {
+    const app = real();
+    const r = await rename(app, "domains", "Desks", "Desks");
+    expect(((await r.json()) as { moved: number }).moved).toBe(0);
+    const list = (await state(app)).meta.settings.domains!;
+    expect((await put(app, "domains", list.map((d) => (d === "Desks" ? "desks" : d)))).status).toBe(409);
   });
   it("rejects renaming something that is not there and a blank name", async () => {
     const app = real();

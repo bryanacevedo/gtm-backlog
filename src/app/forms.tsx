@@ -38,7 +38,7 @@ export function TouchPicker({ value, onChange, label }: { value: string[]; onCha
       </div>
       {real && adding && (
         <div className="edit-row">
-          <input className="input" aria-label="New touch" value={name} maxLength={40} autoFocus autoComplete="off" placeholder="New touch" onChange={(e) => setName(e.target.value)}
+          <input className="input" data-own-escape aria-label="New touch" value={name} maxLength={40} autoFocus autoComplete="off" placeholder="New touch" onChange={(e) => setName(e.target.value)}
             onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); e.stopPropagation(); void add(); } else if (e.key === "Escape") { e.stopPropagation(); setAdding(false); setName(""); setErr(null); } }} />
           <button type="button" className="btn primary compact" onClick={() => void add()}>Add</button>
           <button type="button" className="btn quiet compact" onClick={() => { setAdding(false); setName(""); setErr(null); }}>Cancel</button>

@@ -155,7 +155,7 @@ export function Dialog({ title, onClose, children, labelledBy, closeButton, focu
     const first = (focusId ? ref.current?.querySelector<HTMLElement>(`#${focusId}`) : null) ?? ref.current?.querySelector<HTMLElement>("input, textarea, select, button");
     first?.focus();
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") { e.stopPropagation(); onClose(); }
+      if (e.key === "Escape") { if ((e.target as HTMLElement | null)?.closest?.("[data-own-escape]")) return; e.stopPropagation(); onClose(); }
       if (e.key === "Tab" && ref.current) {
         const f = [...ref.current.querySelectorAll<HTMLElement>("input, textarea, select, button, a[href]")].filter((x) => !x.hasAttribute("disabled"));
         if (!f.length) return;

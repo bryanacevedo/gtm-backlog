@@ -557,12 +557,12 @@ export function createApp(getDb: () => Db | Promise<Db>, cfg: AppConfig) {
     if (isList) {
       // A value that cards still use stays in the list: rename it (which moves the cards) or move them first.
       const was = ((await readSettings(db))[key as ListKey] ?? (key === "domains" ? [...vocabFor(false).list] : [...REAL_TOUCHES])).map((w) => w.toLowerCase());
-      const kept = new Set((checked.value as string[]).map((w) => w.toLowerCase()));
+      const keptExact = new Set(checked.value as string[]);
       const used = key === "domains"
         ? await db.query<{ w: string; n: number }>("SELECT team AS w, count(*)::int AS n FROM items GROUP BY team")
         : await db.query<{ w: string; n: number }>("SELECT t AS w, count(*)::int AS n FROM items, unnest(touches) t GROUP BY t");
       // Only a value that was in the list can be taken out of it; one a card carries that never was stays offered anyway.
-      const stuck = used.find((u) => was.includes(u.w.toLowerCase()) && !kept.has(u.w.toLowerCase()));
+      const stuck = used.find((u) => was.includes(u.w.toLowerCase()) && !keptExact.has(u.w));
       if (stuck) return bad(`${stuck.w} is used by ${stuck.n} card${stuck.n === 1 ? "" : "s"}. Rename it to move them, or move them first.`, 409);
     }
     await db.tx(async (q) => {
@@ -583,7 +583,7 @@ export function createApp(getDb: () => Db | Promise<Db>, cfg: AppConfig) {
     const from = text(b.from), checked = checkList(kind, [text(b.to)]);
     if (!from) return bad("Say which one to rename.");
     if ("error" in checked) return bad(checked.error);
-    const to = checked.value[0];
+    const asked = checked.value[0];
     const actor = c.get("actor"), db = dbOf(c);
     const result = await db.tx(async (q) => {
       const rows = await q<{ key: string; val: unknown }>("SELECT key, value AS val FROM settings WHERE key = $1", [kind]);
@@ -591,11 +591,28 @@ export function createApp(getDb: () => Db | Promise<Db>, cfg: AppConfig) {
       const used = kind === "domains" ? await q<{ w: string }>("SELECT DISTINCT team AS w FROM items") : await q<{ w: string }>("SELECT DISTINCT unnest(touches) AS w FROM items");
       const have = [...new Set([...stored, ...used.map((u) => u.w)])];
       if (!have.includes(from)) return { error: bad("That one is not in the list any more.", 404) };
+      // Renaming onto a word already there (in any case) merges onto that word's own spelling; a case-only change of the same word is a plain rename.
+      const twin = have.find((w) => w !== from && w.toLowerCase() === asked.toLowerCase());
+      const to = twin ?? asked;
+      if (to === from) return { moved: 0 };
       const moved = kind === "domains"
         ? await q<{ id: string }>("UPDATE items SET team = $2 WHERE team = $1 RETURNING id", [from, to])
-        : await q<{ id: string }>("UPDATE items SET touches = ARRAY(SELECT DISTINCT unnest(array_replace(touches, $1::text, $2::text))) WHERE $1::text = ANY(touches) RETURNING id", [from, to]);
-      const next = [...new Set(have.map((w) => (w === from ? to : w)))];
+        : await q<{ id: string }>("UPDATE items SET touches = ARRAY(SELECT x FROM (SELECT x, min(o) AS o FROM unnest(array_replace(touches, $1::text, $2::text)) WITH ORDINALITY AS u(x, o) GROUP BY x) s ORDER BY o) WHERE $1::text = ANY(touches) RETURNING id", [from, to]);
+      // Only the listed words are saved; a word a card carries that was never listed stays unlisted (a renamed one becomes listed).
+      const next: string[] = [];
+      for (const w of stored.includes(from) ? stored : [...stored, to]) { const m = w === from ? to : w; if (!next.some((x) => x.toLowerCase() === m.toLowerCase())) next.push(m); }
       await q("INSERT INTO settings (key, value, updated_at) VALUES ($1, $2::text::jsonb, now()) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()", [kind, JSON.stringify(next)]);
+      if (kind === "domains") {
+        // A domain's glyph and colour follow its new name (unless the target already has its own).
+        for (const k of ["team_glyphs", "team_colors"]) {
+          const r = await q<{ val: Record<string, unknown> }>("SELECT value AS val FROM settings WHERE key = $1", [k]);
+          const m = r[0]?.val;
+          if (m && typeof m === "object" && from in m) {
+            const { [from]: v, ...rest } = m as Record<string, unknown>;
+            await q("UPDATE settings SET value = $2::text::jsonb, updated_at = now() WHERE key = $1", [k, JSON.stringify(to in rest ? rest : { ...rest, [to]: v })]);
+          }
+        }
+      }
       for (const m of moved) await event(q, m.id, actor, "edited", `Changed ${kind === "domains" ? "domain" : "touches"}: ${from} to ${to}`);
       await event(q, null, actor, "settings", `Renamed the ${kind === "domains" ? "domain" : "touch"} ${from} to ${to} (${moved.length} card${moved.length === 1 ? "" : "s"})`);
       return { moved: moved.length };
