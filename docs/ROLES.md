@@ -41,6 +41,7 @@ Enforced in the API. The screen hides the same actions. The demo never consults 
 | Create a request (lands in Triage) | yes | yes | yes | yes |
 | Comment on a card | yes | yes | yes | yes |
 | Accept, merge or decline in Triage | yes | no | no | yes |
+| Set the score or the decision note while the card is in Triage | yes | no | no | yes |
 | Move a card between later stages, including decline or retire with a reason | yes | yes | no | yes |
 | Edit a card, including what was done | yes | yes | no | yes |
 | Log a result or a check (`Name: pass` or `Name: fail`) | yes | yes | no | yes |
@@ -48,9 +49,11 @@ Enforced in the API. The screen hides the same actions. The demo never consults 
 | Settings, domains, touches, accent, glyphs | yes | no | no | yes |
 | Add or change members, create or revoke a key | yes | no | no | yes |
 
-A move that leaves Triage is an accept, a merge or a decline, whoever owns the card. A member who owns a card in Idea, Building or Live can move it, write what was done, and record a check. They cannot take a card they do not own by editing its owner or its domain: the check uses the card as it is.
+A move that leaves Triage is an accept, a merge or a decline, whoever owns the card. The score and the decision note on a card still in Triage are the same decision, so a member cannot set them. They may still correct the title, the problem and the other descriptive fields of a card they own. A member who owns a card in Idea, Building or Live can move it, write what was done, and record a check. They cannot take a card they do not own by editing its owner or its domain: the check uses the card as it is.
 
-The backlog always keeps one active owner. The first member has to be an owner. The last active owner cannot be demoted or deactivated.
+An agent cannot be an owner. Direction stays with a person, and an agent's key cannot create members or mint keys even if a row was marked owner.
+
+The backlog always keeps one active owner. The first member has to be an owner. The last active owner cannot be demoted or deactivated. That check locks the active owner rows, in id order, so two demotions at once cannot both pass.
 
 Until that first owner exists, an allowlisted Google sign-in still has owner powers, which is how Bryan adds himself. After an owner exists, an allowlisted address with no member row can read the real backlog and cannot change it.
 
@@ -86,7 +89,14 @@ Member changes are settings events on the activity log, attributed to the member
 
 The migration adds the two tables, `events.member_id` (empty on old rows) and the `comment` kind. It does not rewrite items. The demo reload truncates the new tables with the rest, so the sample stays empty of members.
 
-Apply it to the real database before deploying the Worker that reads `member_id`. The old Worker ignores the new tables. The new Worker fails `/api/state` if the column is missing.
+Apply it to both databases before deploying the Worker that reads `member_id`. `/api/state` reads that column in the demo and in the real space, so a demo database without the migration fails the page load. The old Worker ignores the new tables. The new Worker fails `/api/state` if the column is missing.
+
+```bash
+DATABASE_URL="$GTM_BACKLOG_DATABASE_URL" npm run migrate          # real, schema public
+DATABASE_URL="$GTM_BACKLOG_DEMO_DATABASE_URL" npm run migrate     # demo role, schema demo
+```
+
+Do not point the demo URL at `public`.
 
 Rollback without deleting history: deploy the previous Worker. The new tables can stay; the previous Worker does not read them. To remove them:
 

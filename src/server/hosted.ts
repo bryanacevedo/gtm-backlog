@@ -87,15 +87,19 @@ export function createHosted(d: HostedDeps) {
     // Any other secret is one agent's own key. A wrong secret is refused, never sent to the demo.
     const memberHeader = (c.req.header("x-member-key") ?? "").trim();
     const writeHeader = (c.req.header("x-write-key") ?? "").trim();
+    const agentKey = (raw: string) => raw.startsWith("blm_") && raw.length <= 200;
     if ((memberHeader || writeHeader) && (d.realDb || d.writeKey)) {
       if (!d.realDb) return refuse("The real backlog is not set up on this server.", 503);
+      // A secret that is not the shared key and not an agent key (blm_…) is refused before the real database is opened.
+      const shared = !memberHeader && Boolean(d.writeKey) && safeEqual(writeHeader, d.writeKey!);
+      if (memberHeader ? !agentKey(memberHeader) : (!shared && !agentKey(writeHeader))) return refuse(memberHeader ? "That key is not right." : "That write key is not right.", 401);
       const db = await real();
       if (db instanceof Response) return db;
       if (memberHeader) {
         const access = await memberByKey(db, memberHeader);
         return access ? realSpace(db, access, access.name, null) : refuse("That key is not right.", 401);
       }
-      if (d.writeKey && safeEqual(writeHeader, d.writeKey)) return realSpace(db, legacyAccess(), "", null, "script: ");
+      if (shared) return realSpace(db, legacyAccess(), "", null, "script: ");
       const access = await memberByKey(db, writeHeader);
       return access ? realSpace(db, access, access.name, null) : refuse("That write key is not right.", 401);
     }

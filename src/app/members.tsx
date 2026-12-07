@@ -61,7 +61,7 @@ export function MembersPanel() {
               <span className="list-name">{m.name}{!m.active && <span className="list-n"> Inactive</span>}</span>
               <span className="list-n">{m.kind === "agent" ? "Agent" : "Person"}</span>
               <select className="select" aria-label={`Role of ${m.name}`} value={m.role} disabled={busy} onChange={(e) => void run(() => patchMember(m.id, { role: e.target.value }).then(() => undefined))}>
-                <option value="owner">Owner</option>
+                <option value="owner" disabled={m.kind === "agent"}>Owner</option>
                 <option value="member">Member</option>
               </select>
               <button type="button" className="btn quiet compact" aria-expanded={open === m.id} onClick={() => setOpen(open === m.id ? null : m.id)}>Domains</button>
@@ -91,13 +91,13 @@ export function MembersPanel() {
       )}
       <div className="team-row list-row">
         <input className="input" aria-label="New member" placeholder="Name" value={draft.name} maxLength={60} autoComplete="off" onChange={(e) => setDraft({ ...draft, name: e.target.value })} />
-        <select className="select" aria-label="Kind" value={draft.kind} onChange={(e) => setDraft({ ...draft, kind: e.target.value as "person" | "agent" })}>
+        <select className="select" aria-label="Kind" value={draft.kind} onChange={(e) => { const kind = e.target.value as "person" | "agent"; setDraft({ ...draft, kind, role: kind === "agent" ? "member" : draft.role }); }}>
           <option value="agent">Agent</option>
           <option value="person">Person</option>
         </select>
         <select className="select" aria-label="Role" value={draft.role} onChange={(e) => setDraft({ ...draft, role: e.target.value as "owner" | "member" })}>
           <option value="member">Member</option>
-          <option value="owner">Owner</option>
+          <option value="owner" disabled={draft.kind === "agent"}>Owner</option>
         </select>
         {draft.kind === "person" && <input className="input" aria-label="Google address" placeholder="name@example.com" value={draft.email} autoComplete="off" onChange={(e) => setDraft({ ...draft, email: e.target.value })} />}
         <button type="button" className="btn compact" disabled={busy || !draft.name.trim()} onClick={() => void add()}>Add member</button>

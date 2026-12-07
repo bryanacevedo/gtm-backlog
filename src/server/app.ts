@@ -18,7 +18,7 @@ import { CHECK_SQL } from "../shared/checks.ts";
 import { ALLOWED_WORDS, MAX_FILES_PER_CARD, MAX_FILE_BYTES, MAX_TOTAL_BYTES, cleanName, isInline, nameFor, sniff, type Attachment } from "../shared/attachments.ts";
 import type { BlobStore } from "./files.ts";
 import { kindWord, parseWorkLink, readPullRequest, type WorkLink } from "../shared/work.ts";
-import { canAct, type Access, type Act } from "../shared/roles.ts";
+import { canAct, triageFieldError, type Access, type Act } from "../shared/roles.ts";
 import { cleanPicture } from "./auth.ts";
 import { newMemberKey } from "./keys.ts";
 
@@ -329,6 +329,9 @@ export function createApp(getDb: () => Db | Promise<Db>, cfg: AppConfig) {
       if (!item) return { error: bad("That item no longer exists.", 404) };
       const denied = refuseAct(c, "edit", item);
       if (denied) return { error: denied };
+      const access = c.get("space").access;
+      const fields = access && triageFieldError(access, item, Object.keys(patch));
+      if (fields) return { error: bad(fields, 403) };
       if ("system_url" in patch && patch.system_url == null && item.stage === "live") return { error: bad("A live item keeps its system link. Move it out of Live first.", 409) };
       const cur = item as unknown as Record<string, unknown>;
       const changed = Object.keys(patch).filter((k) => JSON.stringify(cur[k] ?? null) !== JSON.stringify(patch[k] ?? null));
@@ -753,6 +756,7 @@ export function createApp(getDb: () => Db | Promise<Db>, cfg: AppConfig) {
     if (!role) return bad("Role is owner or member.");
     const emailRaw = text(b.email).toLowerCase();
     if (kind === "agent" && emailRaw) return bad("An agent has no Google address.");
+    if (kind === "agent" && role === "owner") return bad("An agent cannot be an owner.");
     if (kind === "person" && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailRaw)) return bad("A person needs the Google address they sign in with.");
     const avatar = checkAvatar(b.avatar);
     if ("error" in avatar) return bad(avatar.error);
@@ -785,16 +789,18 @@ export function createApp(getDb: () => Db | Promise<Db>, cfg: AppConfig) {
     const b = await c.req.json<Record<string, unknown>>().catch(() => ({} as Record<string, unknown>));
     const db = dbOf(c), actor = c.get("actor");
     const result = await db.tx(async (q) => {
-      const [cur] = await q<{ id: string; name: string; role: string; domains: unknown; active: boolean }>("SELECT id, name, role, domains, active FROM members WHERE id = $1", [c.req.param("id")]);
+      const [cur] = await q<{ id: string; name: string; kind: string; role: string; domains: unknown; active: boolean }>("SELECT id, name, kind, role, domains, active FROM members WHERE id = $1", [c.req.param("id")]);
       if (!cur) return { error: bad("That member is not here.", 404) };
       const name = "name" in b ? text(b.name).replace(/\s+/g, " ").slice(0, 60) : cur.name;
       if (!name) return { error: bad("Give the member a name.") };
       const role = "role" in b ? b.role : cur.role;
       if (role !== "owner" && role !== "member") return { error: bad("Role is owner or member.") };
+      if (cur.kind === "agent" && role === "owner") return { error: bad("An agent cannot be an owner.") };
       const active = "active" in b ? b.active === true : cur.active;
       if (cur.role === "owner" && cur.active && (role !== "owner" || !active)) {
-        const [owners] = await q<{ n: number }>("SELECT count(*)::int AS n FROM members WHERE role = 'owner' AND active AND id <> $1", [cur.id]);
-        if ((owners?.n ?? 0) === 0) return { error: bad("The backlog needs an owner.", 409) };
+        // Lock every active owner, in id order, so two demotions cannot both pass the count.
+        const owners = await q<{ id: string }>("SELECT id FROM members WHERE role = 'owner' AND active ORDER BY id FOR UPDATE");
+        if (!owners.some((o) => o.id !== cur.id)) return { error: bad("The backlog needs an owner.", 409) };
       }
       let domains = domainsOf(cur.domains);
       if ("domains" in b) {

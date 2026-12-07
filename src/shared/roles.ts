@@ -40,13 +40,18 @@ export function ownsCard(who: { name: string; domains: string[] }, item: { owner
 }
 
 const TRIAGE = "Only the owner accepts, merges or declines a request.";
+const TRIAGE_FIELDS = "Only the owner sets the score or the decision while a request is in Triage.";
 const NOT_YOURS = "That card belongs to someone else.";
 const SETTINGS = "Only the owner changes settings.";
 const MEMBERS = "Only the owner changes members.";
+const DECISION_FIELDS = new Set(["impact", "reach", "confidence", "effort_days", "decision_note"]);
 
-/** Null when the action is allowed, otherwise the sentence to show. Owners, and callers who are not under enforcement, are allowed. */
+/** Null when the action is allowed, otherwise the sentence to show. Owners, and callers who are not under enforcement, are allowed.
+    An agent never manages members, even if a row was marked owner: a key must not be able to mint keys. */
 export function canAct(access: Access, act: Act, item?: { owner: string | null; team: string; stage?: Stage }): string | null {
-  if (!access.enforce || access.role === "owner") return null;
+  if (!access.enforce) return null;
+  if (access.kind === "agent" && act === "members") return MEMBERS;
+  if (access.role === "owner") return null;
   if (act === "create" || act === "comment") return null;
   if (act === "settings") return SETTINGS;
   if (act === "members") return MEMBERS;
@@ -58,6 +63,13 @@ export function canAct(access: Access, act: Act, item?: { owner: string | null; 
     return null;
   }
   return SETTINGS;
+}
+
+/** A member may correct a request that is still in Triage. The score and the decision note are the owner's decision, so those fields are refused. */
+export function triageFieldError(access: Access, item: { stage?: Stage }, fields: readonly string[]): string | null {
+  if (!access.enforce || access.role === "owner") return null;
+  if (item.stage !== "triage") return null;
+  return fields.some((f) => DECISION_FIELDS.has(f)) ? TRIAGE_FIELDS : null;
 }
 
 export function accessView(access: Access | null): AccessView {

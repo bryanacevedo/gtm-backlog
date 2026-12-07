@@ -5,7 +5,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { sign, SESSION_SECONDS, authConfigFromEnv, type AuthConfig } from "../src/server/auth";
 import { migrate, pglite, type Db } from "../src/server/db";
 import { createHosted } from "../src/server/hosted";
-import { canAct, ownsCard, type Access } from "../src/shared/roles";
+import { canAct, ownsCard, triageFieldError, type Access } from "../src/shared/roles";
 import { allMigrations } from "./migrations";
 
 const ORIGIN = "https://gtm.test";
@@ -26,7 +26,7 @@ describe("the permission matrix", () => {
   const triage = { owner: "Leonardo", team: "Desks", stage: "triage" as const };
 
   it("lets an owner do everything, and a member create and comment anywhere", () => {
-    const owner = member({ role: "owner", name: "Bryan" });
+    const owner = member({ role: "owner", kind: "person", name: "Bryan", email: "bryan@example.com" });
     for (const act of ["create", "comment", "triage", "move", "edit", "log", "link", "attach", "settings", "members"] as const) {
       expect(canAct(owner, act, card), act).toBeNull();
     }
@@ -51,6 +51,21 @@ describe("the permission matrix", () => {
       expect(canAct(member(), act, domain), act).toBeNull();
       expect(canAct(member(), act, card), act).toMatch(/someone else/);
     }
+  });
+
+  it("refuses an agent the members action even when the row says owner", () => {
+    const agentOwner = member({ role: "owner", kind: "agent" });
+    expect(canAct(agentOwner, "members")).toMatch(/owner changes members/);
+    expect(canAct(agentOwner, "triage", triage)).toBeNull();
+    expect(canAct(member({ role: "owner", kind: "person", name: "Bryan" }), "members")).toBeNull();
+  });
+
+  it("refuses a member the score and the decision note while a card is in triage", () => {
+    expect(triageFieldError(member(), { stage: "triage" }, ["impact"])).toMatch(/score or the decision/);
+    expect(triageFieldError(member(), { stage: "triage" }, ["decision_note"])).toMatch(/score or the decision/);
+    expect(triageFieldError(member(), { stage: "triage" }, ["title"])).toBeNull();
+    expect(triageFieldError(member(), { stage: "idea" }, ["impact"])).toBeNull();
+    expect(triageFieldError(member({ role: "owner", name: "Bryan" }), { stage: "triage" }, ["impact"])).toBeNull();
   });
 
   it("does not enforce the matrix for the shared key or before an owner exists", () => {
@@ -157,6 +172,19 @@ describe("members and keys", () => {
     expect((await send("PUT", "/api/settings/accent", { value: "#1D4ED8" }, { "x-write-key": "team-key", "x-actor": "Importer" })).status).toBe(200);
   });
 
+  it("refuses a key that is not an agent key without opening the real database", async () => {
+    let opened = 0;
+    const gated = createHosted({ demoDb, realDb: async () => { opened += 1; return realDb; }, auth: cfg, writeKey: "team-key", signinHtml: "<html>SIGNIN</html>" });
+    const probe = (header: string, value: string) => gated.request(`${ORIGIN}/api/state`, { headers: { [header]: value } });
+    expect((await probe("x-member-key", "guess")).status).toBe(401);
+    expect((await probe("x-write-key", "guess")).status).toBe(401);
+    expect(opened).toBe(0);
+    expect((await probe("x-write-key", "team-key")).status).toBe(200);
+    expect(opened).toBe(1);
+    expect((await probe("x-member-key", "blm_not-a-real-key")).status).toBe(401);
+    expect(opened).toBe(2);
+  });
+
   it("refuses a wrong key outright", async () => {
     const res = await send("POST", "/api/items", { title: "nope", problem: "p", requester: "r", team: "Desks" }, { "x-member-key": "blm_nope" });
     expect(res.status).toBe(401);
@@ -177,6 +205,24 @@ describe("members and keys", () => {
     expect(note.status).toBe(201);
     const comment = (await realDb.query<{ actor: string; kind: string; member_id: string }>("SELECT actor, kind, member_id FROM events WHERE item_id = 'bl_foreign' AND kind = 'comment'"))[0];
     expect(comment).toMatchObject({ actor: "Leonardo", kind: "comment", member_id: leoId });
+  });
+
+  it("refuses to make an agent an owner", async () => {
+    expect((await send("POST", "/api/members", { name: "Genesis", kind: "agent", role: "owner", domains: ["Desks"] }, { "x-write-key": "team-key", "x-actor": "Bryan" })).status).toBe(400);
+    expect((await send("PATCH", `/api/members/${leoId}`, { role: "owner" }, { "x-write-key": "team-key", "x-actor": "Bryan" })).status).toBe(400);
+    expect((await realDb.query<{ role: string }>("SELECT role FROM members WHERE id = $1", [leoId]))[0].role).toBe("member");
+    expect((await realDb.query("SELECT 1 FROM members WHERE name = 'Genesis'")).length).toBe(0);
+  });
+
+  it("refuses a member the score and the decision note on a triage card they own", async () => {
+    await item("desk-score", "Desks");
+    expect((await send("PATCH", "/api/items/bl_desk-score", { impact: 3 }, { "x-member-key": leonardo })).status).toBe(403);
+    expect((await send("PATCH", "/api/items/bl_desk-score", { decision_note: "Not this one" }, { "x-member-key": leonardo })).status).toBe(403);
+    expect((await send("PATCH", "/api/items/bl_desk-score", { title: "Desk score, clarified" }, { "x-member-key": leonardo })).status).toBe(200);
+    const row = (await realDb.query<{ impact: number | null; decision_note: string | null; title: string }>("SELECT impact, decision_note, title FROM items WHERE id = 'bl_desk-score'"))[0];
+    expect(row.impact).toBeNull();
+    expect(row.decision_note).toBeNull();
+    expect(row.title).toBe("Desk score, clarified");
   });
 
   it("refuses an agent the triage decision on a card they own", async () => {
@@ -251,5 +297,20 @@ describe("members and keys", () => {
     expect((await send("PATCH", `/api/members/${bryan}`, { role: "member" }, { "x-write-key": "team-key", "x-actor": "Bryan" })).status).toBe(409);
     expect((await send("PATCH", `/api/members/${bryan}`, { active: false }, { "x-write-key": "team-key", "x-actor": "Bryan" })).status).toBe(409);
     expect((await realDb.query<{ role: string }>("SELECT role FROM members WHERE id = $1", [bryan]))[0].role).toBe("owner");
+  });
+
+  it("keeps one owner when two are demoted together", async () => {
+    const made = await send("POST", "/api/members", { name: "Ana", kind: "person", role: "owner", email: "ana@example.com" }, { "x-write-key": "team-key", "x-actor": "Bryan" });
+    expect(made.status).toBe(201);
+    const ana = (await made.json() as { member: { id: string } }).member.id;
+    const bryan = (await realDb.query<{ id: string }>("SELECT id FROM members WHERE name = 'Bryan'"))[0].id;
+    const headers = { "x-write-key": "team-key", "x-actor": "Bryan" };
+    const [a, b] = await Promise.all([
+      send("PATCH", `/api/members/${bryan}`, { role: "member" }, headers),
+      send("PATCH", `/api/members/${ana}`, { role: "member" }, headers),
+    ]);
+    expect([a.status, b.status].sort()).toEqual([200, 409]);
+    const left = await realDb.query<{ id: string }>("SELECT id FROM members WHERE role = 'owner' AND active");
+    expect(left.length).toBe(1);
   });
 });

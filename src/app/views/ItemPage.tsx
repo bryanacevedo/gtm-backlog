@@ -25,6 +25,7 @@ export function ItemPage({ id, shared }: { id: string; shared: Shared }) {
   const now = new Date();
   const editable = item ? rights.can("edit", item) : false;
   const movable = item ? rights.can("move", item) : false;
+  const scoreLocked = !editable || (item?.stage === "triage" && !rights.can("triage"));
 
   const go = (to: Stage) => {
     if (!item || !rights.can("move", item)) return;
@@ -107,7 +108,7 @@ export function ItemPage({ id, shared }: { id: string; shared: Shared }) {
             {!resultsFirst && <ResultsSection item={item} log={log} now={now} open={logOpen} setOpen={setLogOpen} locked={!editable} />}
             {(filesOn || hasFiles) && <FilesSection itemId={item.id} locked={!editable} />}
           </>) : (<>
-            {!(item.stage === "declined" && !hasScore) && <ScoreSection item={item} now={now} locked={!editable} />}
+            {!(item.stage === "declined" && !hasScore) && <ScoreSection item={item} now={now} locked={scoreLocked} />}
             <Details item={item} now={now} showSystem={showSystem} showProblem save={save} locked={!editable} />
             {(filesOn || hasFiles) && <FilesSection itemId={item.id} locked={!editable} />}
           </>)}
@@ -115,7 +116,7 @@ export function ItemPage({ id, shared }: { id: string; shared: Shared }) {
 
         <div style={{ display: "grid", gap: 28, minWidth: 0 }}>
           {showWork && <>
-            {!(item.stage === "declined" && !hasScore) && <ScoreSection item={item} now={now} locked={!editable} />}
+            {!(item.stage === "declined" && !hasScore) && <ScoreSection item={item} now={now} locked={scoreLocked} />}
             <Details item={item} now={now} showSystem={showSystem} showProblem={false} save={save} locked={!editable} />
           </>}
           <section className="sect" aria-labelledby="activity">
