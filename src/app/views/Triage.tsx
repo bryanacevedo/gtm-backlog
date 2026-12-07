@@ -7,6 +7,7 @@ import { scoresUpdatedLine } from "../../shared/scores-updated";
 import { FIELD_WORD, SCORE_FIELDS, TRUST_MIN, trustOf, type Proposal, type ScoreField } from "../../shared/scoring";
 import type { Shared } from "../App";
 import { ago, agoShort, fmtScore, isTyping, linkClick } from "../lib";
+import { useRights } from "../access";
 import { ensureProposal, loadProposals, moveItem, patchItem, toast, useStore } from "../store";
 import { ScoreInputs, type Draft } from "../score-inputs";
 import { DEMO_SAVE_LINE } from "../../shared/words";
@@ -21,6 +22,8 @@ const draftOf = (i: Item, p?: Proposal | null): Draft => ({
 
 export function Triage({ shared }: { shared: Shared }) {
   const data = useStore((s) => s.data)!;
+  const rights = useRights();
+  const decide = rights.can("triage");
   const [tab, setTab] = useState<"waiting" | "declined">("waiting");
   const waiting = useMemo(() => data.items.filter((i) => i.stage === "triage").sort((a, b) => a.created_at.localeCompare(b.created_at)), [data.items]);
   const declined = useMemo(() => data.items.filter((i) => i.stage === "declined").sort((a, b) => b.stage_changed_at.localeCompare(a.stage_changed_at)), [data.items]);
@@ -61,8 +64,8 @@ export function Triage({ shared }: { shared: Shared }) {
       if (isTyping(e.target) || e.metaKey || e.ctrlKey || e.altKey || document.querySelector(".scrim")) return;
       if (e.key === "j" || e.key === "ArrowDown") { e.preventDefault(); step(1); }
       else if (e.key === "k" || e.key === "ArrowUp") { e.preventDefault(); step(-1); }
-      else if (sel && tab === "waiting" && e.key === "m") { e.preventDefault(); shared.requestMove({ item: sel, to: "declined", mode: "decline", focus: "target" }); }
-      else if (sel && tab === "waiting" && e.key === "d") { e.preventDefault(); shared.requestMove({ item: sel, to: "declined", mode: "decline" }); }
+      else if (decide && sel && tab === "waiting" && e.key === "m") { e.preventDefault(); shared.requestMove({ item: sel, to: "declined", mode: "decline", focus: "target" }); }
+      else if (decide && sel && tab === "waiting" && e.key === "d") { e.preventDefault(); shared.requestMove({ item: sel, to: "declined", mode: "decline" }); }
       else if (e.key === "Escape" && open) { e.preventDefault(); setOpen(false); }
     };
     document.addEventListener("keydown", onKey);
@@ -83,7 +86,7 @@ export function Triage({ shared }: { shared: Shared }) {
           {list.length === 0 ? (
             <div className="inbox-empty">
               <span>{tab === "waiting" ? "No requests waiting." : "Nothing has been declined."}</span>
-              {tab === "waiting" && <button className="btn primary compact" type="button" onClick={shared.openNew}>New request</button>}
+              {tab === "waiting" && rights.can("create") && <button className="btn primary compact" type="button" onClick={shared.openNew}>New request</button>}
             </div>
           ) : list.map((r) => (
             <button key={r.id} type="button" className={`req${leaving === r.id ? " leaving" : ""}${tab === "declined" ? " closed" : ""}${tab === "waiting" ? (seen.current.has(r.id) ? " seen" : " unseen") : ""}`} role="option" data-req={r.id}
@@ -95,11 +98,11 @@ export function Triage({ shared }: { shared: Shared }) {
             </button>
           ))}
         </div>
-        <div className="inbox-foot"><kbd>J</kbd><kbd>K</kbd> move <kbd>A</kbd> accept <kbd>M</kbd> merge <kbd>D</kbd> decline</div>
+        <div className="inbox-foot"><kbd>J</kbd><kbd>K</kbd> move {decide && <><kbd>A</kbd> accept <kbd>M</kbd> merge <kbd>D</kbd> decline</>}</div>
       </section>
 
       <section className="decision" aria-label="Decision">
-        {sel ? <Decision key={sel.id} item={sel} items={data.items} declinedView={tab === "declined"} shared={shared} onAccept={accept} onBack={() => setOpen(false)} />
+        {sel ? <Decision key={sel.id} item={sel} items={data.items} declinedView={tab === "declined"} shared={shared} onAccept={accept} onBack={() => setOpen(false)} decide={decide} />
           : <div className="decision-body"><p className="hint">{tab === "waiting" ? "Nothing to decide." : "Nothing declined."}</p></div>}
       </section>
     </div>
@@ -108,8 +111,8 @@ export function Triage({ shared }: { shared: Shared }) {
 
 /* ------------------------------------------------------------------ decision */
 
-function Decision({ item, items, declinedView, shared, onAccept, onBack }: {
-  item: Item; items: Item[]; declinedView: boolean; shared: Shared;
+function Decision({ item, items, declinedView, shared, onAccept, onBack, decide }: {
+  item: Item; items: Item[]; declinedView: boolean; shared: Shared; decide: boolean;
   onAccept: (i: Item, d: Draft) => void; onBack: () => void;
 }) {
   const proposal = useStore((st) => st.proposals.list.find((p) => p.item_id === item.id && !p.resolved_at) ?? null);
@@ -138,7 +141,7 @@ function Decision({ item, items, declinedView, shared, onAccept, onBack }: {
     if (declinedView) return;
     const onKey = (e: KeyboardEvent) => {
       if (isTyping(e.target) || e.metaKey || e.ctrlKey || e.altKey || document.querySelector(".scrim")) return;
-      if (e.key !== "a") return;
+      if (!decide || e.key !== "a") return;
       e.preventDefault();
       if (busy) return;
       if (bad.length) { toast("Not accepted yet: fix the value marked in red first.", "info"); return; }
@@ -188,12 +191,12 @@ function Decision({ item, items, declinedView, shared, onAccept, onBack }: {
       </div>
       <div className="decision-actions">
         {declinedView ? (
-          <button className="btn primary" type="button" onClick={() => moveItem(item.id, "triage")}>Reopen request</button>
-        ) : (<>
+          decide && <button className="btn primary" type="button" onClick={() => moveItem(item.id, "triage")}>Reopen request</button>
+        ) : decide ? (<>
           <button className="btn primary" type="button" onClick={go} disabled={busy || bad.length > 0} aria-keyshortcuts="A" title="Accept: moves the request into the ranked queue. Shortcut A. You can undo it.">{busy ? "Accepting…" : "Accept"} <kbd>A</kbd></button>
           <button className="btn quiet" type="button" onClick={() => shared.requestMove({ item, to: "declined", mode: "decline" })} aria-keyshortcuts="D" title="Decline: asks for a reason before it closes the request. Shortcut D.">Decline <kbd>D</kbd></button>
           {demo && <span className="act-line">{DEMO_SAVE_LINE}</span>}
-        </>)}
+        </>) : null}
       </div>
     </>
   );

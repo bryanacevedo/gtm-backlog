@@ -1,6 +1,7 @@
 import { useMemo } from "react";
 import type { Item } from "../../shared/domain";
 import { fmtDay, fmtMonth, linkClick, plural } from "../lib";
+import { useRights } from "../access";
 import { moveItem, useStore } from "../store";
 import { Avatar, Code, Empty, StageLabel, Team } from "../ui";
 
@@ -44,6 +45,7 @@ export function Archive() {
 }
 
 function ArchiveRow({ item, now }: { item: Item; now: Date }) {
+  const canRestore = useRights().can("move", item);
   const href = `/item/${item.id}`;
   const merged = !!item.merged_into;
   const target = item.stage === "retired" ? "live" : "idea";
@@ -62,7 +64,7 @@ function ArchiveRow({ item, now }: { item: Item; now: Date }) {
         <span>{verb} {fmtDay(item.stage_changed_at, now)}</span>
         {merged
           ? <a className="btn quiet" href={`/item/${item.merged_into}`} onClick={linkClick(`/item/${item.merged_into}`)}>Open the original</a>
-          : <button className="btn" type="button" onClick={() => moveItem(item.id, target)} aria-label={`Restore ${item.title} to ${target === "live" ? "Live" : "Idea"}`}>Restore</button>}
+          : canRestore && <button className="btn" type="button" onClick={() => moveItem(item.id, target)} aria-label={`Restore ${item.title} to ${target === "live" ? "Live" : "Idea"}`}>Restore</button>}
       </div>
     </div>
   );

@@ -89,7 +89,7 @@ export function personHue(name: string) {
 
 /** Precedence: the person's uploaded photo (matched by name), an explicit src, the sample team's photo, the signed-in user's Google photo (matched by name), then initials.
     A photo that fails to load falls back to initials. No name, no avatar: an empty owner is an empty cell, not a shape. */
-export function Avatar({ name, size, src }: { name: string | null; size?: "sm" | "lg"; src?: string | null }) {
+export function Avatar({ name, size, src, agent = false }: { name: string | null; size?: "sm" | "lg"; src?: string | null; agent?: boolean }) {
   const me = useStore((s) => s.data?.meta.user ?? null);
   const uploaded = useStore((s) => s.data?.meta.photos);
   const [failed, setFailed] = useState<string | null>(null);
@@ -99,7 +99,7 @@ export function Avatar({ name, size, src }: { name: string | null; size?: "sm" |
   const shown = photo && photo !== failed ? photo : null;
   const initials = name.split(/\s+/).map((p) => p[0]).slice(0, 2).join("").toUpperCase();
   // An AI owner is the ink disc with a cursor; a person with no photo is deep ink initials on a pale ground of one hue. A photo covers both.
-  if (!shown && AGENT_NAMES.includes(name))
+  if (!shown && (agent || AGENT_NAMES.includes(name)))
     return <span className={`${cls} agent`} title={name} aria-hidden="true"><svg viewBox="0 0 24 24"><path d={AGENT_GLYPH} /></svg></span>;
   const hue = personHue(name);
   return (
@@ -271,6 +271,8 @@ type InlineProps = {
   options?: readonly string[];
   ariaLabel: string;
   flash?: boolean;
+  /** Shown, and not a control. A member looking at someone else's card. */
+  locked?: boolean;
 };
 
 /** Long text as paragraphs: a blank line starts a new one, a single line break stays a break. */
@@ -280,7 +282,7 @@ export function Prose({ text }: { text: string }) {
 }
 
 /** Click the value, it becomes an input; Enter saves, Esc cancels. No edit mode, no modal. */
-export function Inline({ value, display, placeholder, onSave, kind = "text", options, ariaLabel, flash }: InlineProps) {
+export function Inline({ value, display, placeholder, onSave, kind = "text", options, ariaLabel, flash, locked = false }: InlineProps) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
@@ -296,10 +298,12 @@ export function Inline({ value, display, placeholder, onSave, kind = "text", opt
     if (e.key === "Escape") { e.stopPropagation(); setEditing(false); }
     if (e.key === "Enter" && (kind !== "textarea" || e.metaKey || e.ctrlKey)) { e.preventDefault(); save(); }
   };
+  const shown = value == null || value === "" ? <span className="placeholder">{placeholder}</span> : display ?? (kind === "textarea" ? <Prose text={String(value)} /> : String(value));
+  if (locked) return <span>{shown}</span>;
   if (!editing) {
     return (
       <button type="button" className="editable" data-flash={flash || undefined} onClick={start} aria-label={`Edit ${ariaLabel}`}>
-        {value == null || value === "" ? <span className="placeholder">{placeholder}</span> : display ?? (kind === "textarea" ? <Prose text={String(value)} /> : String(value))}
+        {shown}
       </button>
     );
   }

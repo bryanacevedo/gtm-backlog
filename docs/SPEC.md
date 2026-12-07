@@ -14,7 +14,7 @@ The test for every screen: **a sales leader opens it cold and in 10 seconds know
 - **GTM engineer** (the owner): triages, scores, moves items, links the system that shipped, logs results.
 - **Leader**: reads the Queue and Shipped.
 
-The demo has no accounts: the app asks for a display name once, keeps it in the browser and sends it with every write, and the activity log records it. The real backlog is behind Google sign-in for an allowlist, and its log records the Google name. Scripts can write with `WRITE_KEY`.
+The demo has no accounts: the app asks for a display name once, keeps it in the browser and sends it with every write, and the activity log records it. The real backlog is behind Google sign-in for an allowlist. A member row then says whether that person is the owner or a member, and which domains they own; an agent signs with its own key instead of Google. The log records the member. The shared `WRITE_KEY` still writes as an owner and is deprecated. See [ROLES.md](ROLES.md).
 
 ## One object, six stages
 
@@ -78,4 +78,4 @@ Monochrome by default, in the language of current engineering tools.
 
 ## Not in v1
 
-Roles, multiple workspaces, and Jira or Linear sync. Claude can propose the four score inputs in triage (with `ANTHROPIC_API_KEY`); a person still accepts them. An LLM that drafts the problem statement from a Slack thread is a good v2. Slack intake (`/request`) is planned and out of scope until the core is proven.
+Multiple workspaces, and Jira or Linear sync. Roles are specified in [ROLES.md](ROLES.md). Claude can propose the four score inputs in triage (with `ANTHROPIC_API_KEY`); a person still accepts them. An LLM that drafts the problem statement from a Slack thread is a good v2. Slack intake (`/request`) is planned and out of scope until the core is proven.

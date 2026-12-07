@@ -1,8 +1,9 @@
 /* The hosted app: two data spaces behind one link.
 
    Demo   the sample backlog (PGlite). Anyone can use it. Writes stay in it.
-   Real   Postgres at DATABASE_URL. Reached only with a valid sign-in (an allowlisted Google account)
-          or the WRITE_KEY header, never by anything the request merely names. No sample is ever loaded.
+   Real   Postgres at DATABASE_URL. Reached only with a valid sign-in (an allowlisted Google account),
+          an agent's own key, or the deprecated WRITE_KEY header, never by anything the request merely names.
+          No sample is ever loaded. What a caller may change is their member role (docs/ROLES.md).
 
    The space is decided from credentials in one place (`resolve` below). An anonymous request, or one
    with a forged cookie, a bad signature or an address off the list, always gets the demo database;
@@ -13,7 +14,9 @@ import { createApp, type Space } from "./app.ts";
 import { cleanPicture, crossSite, mountAuth, renderSignin, safeEqual, sessionFrom, viewingDemo, type AuthConfig } from "./auth.ts";
 import type { Db } from "./db.ts";
 import type { BlobStore } from "./files.ts";
+import { accessForEmail, legacyAccess, memberByKey } from "./member-auth.ts";
 import { signinAccentCss, signinPathsHtml, signinQueueHtml } from "./signin-queue.ts";
+import { accessView, type Access } from "../shared/roles.ts";
 import { accentError, normalizeHex } from "../shared/settings.ts";
 
 export interface HostedDeps {
@@ -77,20 +80,41 @@ export function createHosted(d: HostedDeps) {
     };
     const meta = { signIn: Boolean(auth) };
 
-    // A script with the team write key reaches the real space. A wrong key is refused, never sent to the demo.
-    const key = c.req.header("x-write-key");
-    if (d.writeKey && key) {
+    const realSpace = (db: Db, access: Access, actor: string, user: { name: string; email: string; picture?: string } | null, actorPrefix?: string): Space =>
+      ({ db, demo: false, actor: actorPrefix ? undefined : actor, actorPrefix, email: user?.email, access, meta: { ...meta, space: "real", user, access: accessView(access) } });
+
+    // A key reaches the real space. The shared WRITE_KEY (deprecated) is an owner with no member.
+    // Any other secret is one agent's own key. A wrong secret is refused, never sent to the demo.
+    const memberHeader = (c.req.header("x-member-key") ?? "").trim();
+    const writeHeader = (c.req.header("x-write-key") ?? "").trim();
+    const agentKey = (raw: string) => raw.startsWith("blm_") && raw.length <= 200;
+    if ((memberHeader || writeHeader) && (d.realDb || d.writeKey)) {
       if (!d.realDb) return refuse("The real backlog is not set up on this server.", 503);
-      if (!safeEqual(key, d.writeKey)) return refuse("That write key is not right.", 401);
+      // A secret that is not the shared key and not an agent key (blm_…) is refused before the real database is opened.
+      const shared = !memberHeader && Boolean(d.writeKey) && safeEqual(writeHeader, d.writeKey!);
+      if (memberHeader ? !agentKey(memberHeader) : (!shared && !agentKey(writeHeader))) return refuse(memberHeader ? "That key is not right." : "That write key is not right.", 401);
       const db = await real();
-      return db instanceof Response ? db : { db, demo: false, actorPrefix: "script: ", meta: { ...meta, space: "real", user: null } };
+      if (db instanceof Response) return db;
+      if (memberHeader) {
+        const access = await memberByKey(db, memberHeader);
+        return access ? realSpace(db, access, access.name, null) : refuse("That key is not right.", 401);
+      }
+      if (shared) return realSpace(db, legacyAccess(), "", null, "script: ");
+      const access = await memberByKey(db, writeHeader);
+      return access ? realSpace(db, access, access.name, null) : refuse("That write key is not right.", 401);
     }
 
     const user = sessionFrom(c, auth, Math.floor(now() / 1000));
     if (user && !viewingDemo(c, auth)) {
       if (c.req.method !== "GET" && crossSite(c, auth)) return refuse("That request came from another site, so it was not made.", 403);
       const db = await real();
-      return db instanceof Response ? db : { db, demo: false, actor: user.name, email: user.email, meta: { ...meta, space: "real", user: { name: user.name, email: user.email, picture: cleanPicture(user.picture) } } };
+      if (db instanceof Response) return db;
+      const access = await accessForEmail(db, user.email, user.name);
+      const name = access?.id ? access.name : user.name;
+      const who = { name, email: user.email, picture: cleanPicture(user.picture) };
+      // No row, and an owner already exists: they can read, and every write is refused.
+      if (!access) return { db, demo: false, actor: user.name, email: user.email, access: null, meta: { ...meta, space: "real", user: who, access: accessView(null) } };
+      return realSpace(db, access, name, who);
     }
     return { db: d.demoDb, demo: true, meta: { ...meta, space: "demo", user: user ? { name: user.name, email: user.email, picture: cleanPicture(user.picture) } : null } };
   };

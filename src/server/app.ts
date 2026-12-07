@@ -18,6 +18,9 @@ import { CHECK_SQL } from "../shared/checks.ts";
 import { ALLOWED_WORDS, MAX_FILES_PER_CARD, MAX_FILE_BYTES, MAX_TOTAL_BYTES, cleanName, isInline, nameFor, sniff, type Attachment } from "../shared/attachments.ts";
 import type { BlobStore } from "./files.ts";
 import { kindWord, parseWorkLink, readPullRequest, type WorkLink } from "../shared/work.ts";
+import { canAct, triageFieldError, type Access, type Act } from "../shared/roles.ts";
+import { cleanPicture } from "./auth.ts";
+import { newMemberKey } from "./keys.ts";
 
 /** Which data space a request reaches, decided by the caller's credentials and nothing the request names. */
 export interface Space {
@@ -29,6 +32,8 @@ export interface Space {
   email?: string;
   /** Put in front of a name the caller supplies (scripts), so it cannot pass for a signed-in person. */
   actorPrefix?: string;
+  /** Real space only. Undefined: roles are not applied (a single database, or the demo). Null: signed in, and not a member. */
+  access?: Access | null;
   /** Merged into the meta of /api/state (who is signed in, which space, what the header may offer). */
   meta?: Record<string, unknown>;
 }
@@ -77,8 +82,17 @@ export function createApp(getDb: () => Db | Promise<Db>, cfg: AppConfig) {
 
   const one = async (q: Db["query"], id: string) =>
     (await q<Item>(`SELECT ${ITEM_COLS} FROM items WHERE id = $1`, [id]))[0] ?? null;
-  const event = (q: Db["query"], item: string | null, actor: string, kind: EventRow["kind"], detail: string) =>
-    q("INSERT INTO events (id, item_id, actor, kind, detail) VALUES ($1, $2, $3, $4, $5)", [newId("ev"), item, actor, kind, detail]);
+  const event = (q: Db["query"], item: string | null, actor: string, kind: EventRow["kind"], detail: string, memberId: string | null) =>
+    q("INSERT INTO events (id, item_id, actor, kind, detail, member_id) VALUES ($1, $2, $3, $4, $5, $6)", [newId("ev"), item, actor, kind, detail, memberId]);
+  const memberOf = (c: Context<Ctx>) => c.get("space").access?.id ?? null;
+  /** Null when the write may proceed. The demo, and a database that is not the hosted real space, are not asked. */
+  const refuseAct = (c: Context<Ctx>, act: Act, item?: { owner: string | null; team: string; stage?: Stage }) => {
+    const space = c.get("space");
+    if (space.demo || space.access === undefined) return null;
+    if (!space.access) return bad("You are not a member of this backlog.", 403);
+    const why = canAct(space.access, act, item);
+    return why ? bad(why, 403) : null;
+  };
 
   /** Stored settings over the install's defaults. */
   const defaultAccent = (() => {
@@ -209,8 +223,8 @@ export function createApp(getDb: () => Db | Promise<Db>, cfg: AppConfig) {
       q<Item>(`SELECT ${ITEM_COLS} FROM items`),
       q<ShipLogEntry>(`SELECT ${LOG_COLS} FROM ship_log ORDER BY date DESC, created_at DESC`),
       // The latest 400 events, plus each item's latest check however old (a card shows it; src/shared/checks.ts).
-      q<EventRow>(`SELECT id, item_id, at, actor, kind, detail FROM (SELECT id, item_id, at, actor, kind, detail FROM events ORDER BY at DESC LIMIT 400) recent
-        UNION SELECT id, item_id, at, actor, kind, detail FROM (SELECT DISTINCT ON (item_id) id, item_id, at, actor, kind, detail FROM events
+      q<EventRow>(`SELECT id, item_id, at, actor, kind, detail, member_id FROM (SELECT id, item_id, at, actor, kind, detail, member_id FROM events ORDER BY at DESC LIMIT 400) recent
+        UNION SELECT id, item_id, at, actor, kind, detail, member_id FROM (SELECT DISTINCT ON (item_id) id, item_id, at, actor, kind, detail, member_id FROM events
           WHERE kind = 'logged' AND item_id IS NOT NULL AND detail ~* $1 ORDER BY item_id, at DESC) checks
         ORDER BY at DESC`, [CHECK_SQL]),
       q<WorkLink>(`SELECT ${WORK_COLS} FROM work_links ORDER BY created_at DESC`),
@@ -220,6 +234,10 @@ export function createApp(getDb: () => Db | Promise<Db>, cfg: AppConfig) {
       // Not asked while files are off, and a database that has not run migration 0006 yet answers with none instead of failing the load.
       demo || !cfg.files ? Promise.resolve(undefined) : q<Attachment>(`SELECT ${ATT_COLS} FROM attachments ORDER BY created_at`).catch((e) => { if (/attachments/.test(String((e as Error).message)) && /does not exist/.test(String((e as Error).message))) return []; throw e; }),
     ]);
+    if (!demo) {
+      const avatars = await q<{ name: string; avatar: string }>("SELECT name, avatar FROM members WHERE active AND avatar IS NOT NULL").catch(() => []);
+      for (const a of avatars) if (!photos[a.name]) photos[a.name] = a.avatar;
+    }
     const total = performance.now() - t0;
     c.header("Server-Timing", [`total;dur=${total.toFixed(1)}`, `queries;desc="${spans.length}"`, ...spans.map((s, i) => `q${i + 1}-${s.name};dur=${s.ms.toFixed(1)}`)].join(", "));
     if (total > SLOW_STATE_MS) console.warn(`Slow /api/state: ${Math.round(total)} ms, ${spans.length} queries (${spans.map((s) => `${s.name} ${Math.round(s.ms)} ms`).join(", ")}).`);
@@ -235,6 +253,8 @@ export function createApp(getDb: () => Db | Promise<Db>, cfg: AppConfig) {
   /* ----------------------------------------------------- create request */
 
   app.post("/api/items", async (c) => {
+    const denied = refuseAct(c, "create");
+    if (denied) return denied;
     const b = await c.req.json<Record<string, unknown>>().catch(() => ({} as Record<string, unknown>));
     const title = text(b.title), problem = text(b.problem), requester = text(b.requester), team = text(b.team);
     if (!title) return bad("Give the request a title.");
@@ -251,7 +271,7 @@ export function createApp(getDb: () => Db | Promise<Db>, cfg: AppConfig) {
     const item = await db.tx(async (q) => {
       await q("INSERT INTO items (id, title, problem, team, requester, touches, link) VALUES ($1, $2, $3, $4, $5, $6, $7)",
         [id, title, problem, team, requester, touches, link]);
-      await event(q, id, actor, "created", requester === actor ? "Submitted the request" : `Submitted the request for ${requester}`);
+      await event(q, id, actor, "created", requester === actor ? "Submitted the request" : `Submitted the request for ${requester}`, memberOf(c));
       return one(q, id);
     });
     // A new request gets its proposal now, so it is ready when it is opened. Never holds up the answer, never fails the request.
@@ -307,6 +327,11 @@ export function createApp(getDb: () => Db | Promise<Db>, cfg: AppConfig) {
     const result = await db.tx(async (q) => {
       const item = await one(q, c.req.param("id"));
       if (!item) return { error: bad("That item no longer exists.", 404) };
+      const denied = refuseAct(c, "edit", item);
+      if (denied) return { error: denied };
+      const access = c.get("space").access;
+      const fields = access && triageFieldError(access, item, Object.keys(patch));
+      if (fields) return { error: bad(fields, 403) };
       if ("system_url" in patch && patch.system_url == null && item.stage === "live") return { error: bad("A live item keeps its system link. Move it out of Live first.", 409) };
       const cur = item as unknown as Record<string, unknown>;
       const changed = Object.keys(patch).filter((k) => JSON.stringify(cur[k] ?? null) !== JSON.stringify(patch[k] ?? null));
@@ -317,7 +342,7 @@ export function createApp(getDb: () => Db | Promise<Db>, cfg: AppConfig) {
       if (confirm || changed.some((k) => SCORE.has(k))) { extra.push("scored_at = now()"); sets.scored_by = actor; }
       const keys = Object.keys(sets);
       await q(`UPDATE items SET ${[...keys.map((k, i) => `${k} = $${i + 2}`), ...extra].join(", ")} WHERE id = $1`, [item.id, ...keys.map((k) => sets[k])]);
-      await event(q, item.id, actor, "edited", changed.length ? `Changed ${changed.map((k) => (k === "team" && !c.get("space").demo ? "domain" : NAME[k] ?? k)).join(", ")}` : "Confirmed the score");
+      await event(q, item.id, actor, "edited", changed.length ? `Changed ${changed.map((k) => (k === "team" && !c.get("space").demo ? "domain" : NAME[k] ?? k)).join(", ")}` : "Confirmed the score", memberOf(c));
       return { item: await one(q, item.id) };
     });
     return "error" in result ? result.error! : c.json({ item: result.item });
@@ -337,6 +362,8 @@ export function createApp(getDb: () => Db | Promise<Db>, cfg: AppConfig) {
       const [locked] = await q<{ id: string }>("SELECT id FROM items WHERE id = $1 FOR UPDATE", [c.req.param("id")]);
       const item = locked ? await one(q, locked.id) : null;
       if (!item) return { error: bad("That item no longer exists.", 404) };
+      const denied = refuseAct(c, "move", item);
+      if (denied) return { error: denied };
       if (b.expect && b.expect !== item.stage) return { error: bad(`Someone moved this to ${label(item.stage)} a moment ago. Refresh to see the latest.`, 409) };
       let note = text(b.note) || null;
       let merged: Item | null = null;
@@ -360,7 +387,7 @@ export function createApp(getDb: () => Db | Promise<Db>, cfg: AppConfig) {
       if (to === "live" && !item.live_at) extra.push("live_at = now()");
       await q(`UPDATE items SET ${[...keys.map((k, i) => `${k} = $${i + 2}${k === "stage" ? "::stage" : ""}`), ...extra].join(", ")} WHERE id = $1`, [item.id, ...keys.map((k) => sets[k])]);
       const detail = merged ? `Merged into “${merged.title}”` : item.stage === "triage" && to === "idea" ? "Accepted into Idea" : `${label(item.stage)} → ${label(to)}`;
-      await event(q, item.id, actor, item.stage === "triage" ? "triaged" : "moved", detail);
+      await event(q, item.id, actor, item.stage === "triage" ? "triaged" : "moved", detail, memberOf(c));
       const after = await one(q, item.id);
       // Leaving triage settles the proposal: what the request was given is kept next to what was proposed.
       if (item.stage === "triage" && (to === "idea" || to === "declined") && after) {
@@ -394,12 +421,14 @@ export function createApp(getDb: () => Db | Promise<Db>, cfg: AppConfig) {
     const result = await db.tx(async (q) => {
       const item = await one(q, c.req.param("id"));
       if (!item) return { error: bad("That item no longer exists.", 404) };
+      const denied = refuseAct(c, "log", item);
+      if (denied) return { error: denied };
       if (!canLogResults(item.stage)) return { error: bad("Results are logged against items that are building or live.", 409) };
       const id = newId("sl");
       await q("INSERT INTO ship_log (id, item_id, date, metric, value, unit, note, source_url) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)",
         [id, item.id, date, metric, value, unit, text(b.note) || null, source]);
       await q("UPDATE items SET updated_at = now() WHERE id = $1", [item.id]);
-      await event(q, item.id, actor, "logged", `Logged ${metric}: ${value}${unit === "%" ? "%" : ` ${unit}`}`);
+      await event(q, item.id, actor, "logged", `Logged ${metric}: ${value}${unit === "%" ? "%" : ` ${unit}`}`, memberOf(c));
       const [entry] = await q<ShipLogEntry>(`SELECT ${LOG_COLS} FROM ship_log WHERE id = $1`, [id]);
       return { entry };
     });
@@ -435,13 +464,15 @@ export function createApp(getDb: () => Db | Promise<Db>, cfg: AppConfig) {
     const result = await db.tx(async (q) => {
       const item = await one(q, c.req.param("id"));
       if (!item) return { error: bad("That item no longer exists.", 404) };
+      const denied = refuseAct(c, "link", item);
+      if (denied) return { error: denied };
       const [dup] = await q<{ id: string }>("SELECT id FROM work_links WHERE item_id = $1 AND url = $2", [item.id, parsed.url]);
       if (dup) return { error: bad("That link is already on this item.", 409) };
       const id = newId("wl");
       await q("INSERT INTO work_links (id, item_id, kind, url, title, state, meta, created_by) VALUES ($1, $2, $3, $4, $5, $6, $7::text::jsonb, $8)",
         [id, item.id, parsed.kind, parsed.url, title, state, JSON.stringify(meta), actor]);
       await q("UPDATE items SET updated_at = now() WHERE id = $1", [item.id]);
-      await event(q, item.id, actor, "edited", `Linked ${kindWord(parsed.kind)}${parsed.kind === "pr" && meta.number ? ` #${meta.number}` : parsed.kind === "repo" || parsed.kind === "commit" ? ` ${title}` : ""}`);
+      await event(q, item.id, actor, "edited", `Linked ${kindWord(parsed.kind)}${parsed.kind === "pr" && meta.number ? ` #${meta.number}` : parsed.kind === "repo" || parsed.kind === "commit" ? ` ${title}` : ""}`, memberOf(c));
       const [link] = await q<WorkLink>(`SELECT ${WORK_COLS} FROM work_links WHERE id = $1`, [id]);
       return { link };
     });
@@ -454,9 +485,12 @@ export function createApp(getDb: () => Db | Promise<Db>, cfg: AppConfig) {
     const result = await db.tx(async (q) => {
       const [link] = await q<WorkLink>(`SELECT ${WORK_COLS} FROM work_links WHERE id = $1 AND item_id = $2`, [c.req.param("linkId"), c.req.param("id")]);
       if (!link) return { error: bad("That link is already gone.", 404) };
+      const item = await one(q, link.item_id);
+      const denied = item && refuseAct(c, "link", item);
+      if (denied) return { error: denied };
       await q("DELETE FROM work_links WHERE id = $1", [link.id]);
       await q("UPDATE items SET updated_at = now() WHERE id = $1", [link.item_id]);
-      await event(q, link.item_id, actor, "edited", `Removed the ${kindWord(link.kind)} ${link.title}`);
+      await event(q, link.item_id, actor, "edited", `Removed the ${kindWord(link.kind)} ${link.title}`, memberOf(c));
       return { ok: true };
     });
     return "error" in result ? result.error! : c.json({ ok: true });
@@ -491,13 +525,15 @@ export function createApp(getDb: () => Db | Promise<Db>, cfg: AppConfig) {
         const [locked] = await q<{ id: string }>("SELECT id FROM items WHERE id = $1 FOR UPDATE", [c.req.param("id")]); // one upload at a time per card, so the limits hold
         const item = locked && (await one(q, locked.id));
         if (!item) return { error: bad("That item no longer exists.", 404) };
+        const denied = refuseAct(c, "attach", item);
+        if (denied) return { error: denied };
         const [t] = await q<{ n: number; total: number }>("SELECT count(*)::int AS n, coalesce(sum(size), 0)::bigint AS total FROM attachments");
         const [mine] = await q<{ n: number }>("SELECT count(*)::int AS n FROM attachments WHERE item_id = $1", [item.id]);
         if (mine.n >= MAX_FILES_PER_CARD) return { error: bad(`A card holds at most ${MAX_FILES_PER_CARD} files. Remove one first.`, 409) };
         if (Number(t.total) + bytes.byteLength > MAX_TOTAL_BYTES) return { error: bad("The backlog's file space is full. Remove a file first.", 409) };
         await q("INSERT INTO attachments (id, item_id, name, content_type, size, storage_key, created_by) VALUES ($1, $2, $3, $4, $5, $6, $7)", [id, item.id, name, kind.type, bytes.byteLength, key, actor]);
         await q("UPDATE items SET updated_at = now() WHERE id = $1", [item.id]);
-        await event(q, item.id, actor, "edited", `Added the file ${name}`);
+        await event(q, item.id, actor, "edited", `Added the file ${name}`, memberOf(c));
         return { attachment: (await q<Attachment>(`SELECT ${ATT_COLS} FROM attachments WHERE id = $1`, [id]))[0] };
       });
       if ("error" in result) { await files.delete(key).catch(() => {}); return result.error!; }
@@ -533,9 +569,12 @@ export function createApp(getDb: () => Db | Promise<Db>, cfg: AppConfig) {
     const result = await db.tx(async (q) => {
       const [row] = await q<{ id: string; item_id: string; name: string; storage_key: string }>("SELECT id, item_id, name, storage_key FROM attachments WHERE id = $1", [c.req.param("id")]);
       if (!row) return { error: bad("That file is already gone.", 404) };
+      const item = await one(q, row.item_id);
+      const denied = item && refuseAct(c, "attach", item);
+      if (denied) return { error: denied };
       await q("DELETE FROM attachments WHERE id = $1", [row.id]);
       await q("UPDATE items SET updated_at = now() WHERE id = $1", [row.item_id]);
-      await event(q, row.item_id, actor, "edited", `Removed the file ${row.name}`);
+      await event(q, row.item_id, actor, "edited", `Removed the file ${row.name}`, memberOf(c));
       return { key: row.storage_key };
     });
     if ("error" in result) return result.error!;
@@ -548,6 +587,8 @@ export function createApp(getDb: () => Db | Promise<Db>, cfg: AppConfig) {
   app.put("/api/settings/:key", async (c) => {
     const key = c.req.param("key");
     const b = await c.req.json<Record<string, unknown>>().catch(() => ({} as Record<string, unknown>));
+    const denied = refuseAct(c, "settings");
+    if (denied) return denied;
     const isList = (LIST_KEYS as readonly string[]).includes(key);
     if (isList && c.get("space").demo) return bad("The demo's lists are fixed.", 403);
     const checked = checkSetting(key, b.value);
@@ -567,7 +608,7 @@ export function createApp(getDb: () => Db | Promise<Db>, cfg: AppConfig) {
     }
     await db.tx(async (q) => {
       await q("INSERT INTO settings (key, value, updated_at) VALUES ($1, $2::text::jsonb, now()) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()", [key, JSON.stringify(checked.value)]);
-      await event(q, null, actor, "settings", key === "accent" ? `Set the accent colour to ${checked.value}` : key === "team_glyphs" ? "Changed the team glyphs" : key === "domains" ? "Changed the list of domains" : key === "touches" ? "Changed the list of touches" : "Changed the team colours");
+      await event(q, null, actor, "settings", key === "accent" ? `Set the accent colour to ${checked.value}` : key === "team_glyphs" ? "Changed the team glyphs" : key === "domains" ? "Changed the list of domains" : key === "touches" ? "Changed the list of touches" : "Changed the team colours", memberOf(c));
     });
     dropSettings(db);
     return c.json({ key, value: checked.value, settings: await readSettings(db) });
@@ -579,6 +620,8 @@ export function createApp(getDb: () => Db | Promise<Db>, cfg: AppConfig) {
     const kind = c.req.param("kind") as ListKey;
     if (!(LIST_KEYS as readonly string[]).includes(kind)) return bad("No such list.", 404);
     if (c.get("space").demo) return bad("The demo's lists are fixed.", 403);
+    const denied = refuseAct(c, "settings");
+    if (denied) return denied;
     const b = await c.req.json<Record<string, unknown>>().catch(() => ({} as Record<string, unknown>));
     const from = text(b.from), checked = checkList(kind, [text(b.to)]);
     if (!from) return bad("Say which one to rename.");
@@ -613,8 +656,15 @@ export function createApp(getDb: () => Db | Promise<Db>, cfg: AppConfig) {
           }
         }
       }
-      for (const m of moved) await event(q, m.id, actor, "edited", `Changed ${kind === "domains" ? "domain" : "touches"}: ${from} to ${to}`);
-      await event(q, null, actor, "settings", `Renamed the ${kind === "domains" ? "domain" : "touch"} ${from} to ${to} (${moved.length} card${moved.length === 1 ? "" : "s"})`);
+      for (const m of moved) await event(q, m.id, actor, "edited", `Changed ${kind === "domains" ? "domain" : "touches"}: ${from} to ${to}`, memberOf(c));
+      if (kind === "domains") {
+        const holders = await q<{ id: string; domains: string[] }>("SELECT id, domains FROM members WHERE $1 = ANY(domains)", [from]);
+        for (const h of holders) {
+          const nextDomains = [...new Set((Array.isArray(h.domains) ? h.domains : []).map((d) => (d === from ? to : d)))];
+          await q("UPDATE members SET domains = $2, updated_at = now() WHERE id = $1", [h.id, nextDomains]);
+        }
+      }
+      await event(q, null, actor, "settings", `Renamed the ${kind === "domains" ? "domain" : "touch"} ${from} to ${to} (${moved.length} card${moved.length === 1 ? "" : "s"})`, memberOf(c));
       return { moved: moved.length };
     });
     if ("error" in result) return result.error!;
@@ -625,8 +675,9 @@ export function createApp(getDb: () => Db | Promise<Db>, cfg: AppConfig) {
   /* A person's own photo. Only the signed-in person's own address can be written, and only in the real space:
      the demo has no addresses and a script with the write key is nobody. */
   const photoOwner = (c: Context<Ctx>) => {
-    const { email, demo } = c.get("space");
-    return !demo && email ? email.trim().toLowerCase() : null;
+    const space = c.get("space");
+    if (space.demo || space.access === null) return null;
+    return space.email ? space.email.trim().toLowerCase() : null;
   };
   app.put("/api/me/photo", async (c) => {
     const email = photoOwner(c);
@@ -638,7 +689,7 @@ export function createApp(getDb: () => Db | Promise<Db>, cfg: AppConfig) {
     await db.tx(async (q) => {
       await q("INSERT INTO settings (key, value, updated_at) VALUES ('user_photos', $1::text::jsonb, now()) ON CONFLICT (key) DO UPDATE SET value = CASE WHEN jsonb_typeof(settings.value) = 'object' THEN settings.value || EXCLUDED.value ELSE EXCLUDED.value END, updated_at = now()",
         [JSON.stringify({ [email]: { name: actor, photo: checked.value } })]);
-      await event(q, null, actor, "settings", "Changed their photo");
+      await event(q, null, actor, "settings", "Changed their photo", memberOf(c));
     });
     dropSettings(db);
     return c.json({ photos: await readPhotos(db) });
@@ -649,10 +700,195 @@ export function createApp(getDb: () => Db | Promise<Db>, cfg: AppConfig) {
     const actor = c.get("actor"), db = dbOf(c);
     await db.tx(async (q) => {
       await q("UPDATE settings SET value = value - $1::text, updated_at = now() WHERE key = 'user_photos' AND jsonb_typeof(value) = 'object'", [email]);
-      await event(q, null, actor, "settings", "Removed their photo");
+      await event(q, null, actor, "settings", "Removed their photo", memberOf(c));
     });
     dropSettings(db);
     return c.json({ photos: await readPhotos(db) });
+  });
+
+  /* -------------------------------------------------------------- members
+     The demo has none. A member reads their own row; an owner reads and changes every row. Keys are for agents, and the secret leaves the server once. */
+
+  const ownerOnly = (c: Context<Ctx>) => (c.get("space").demo ? bad("The demo has no members.", 403) : refuseAct(c, "members"));
+  interface MemberOut {
+    id: string; name: string; email: string | null; kind: string; role: string; domains: string[] | null; avatar: string | null; active: boolean;
+    key_prefix: string | null; key_created: string | null;
+  }
+  const domainsOf = (v: unknown): string[] => (Array.isArray(v) ? v.filter((d): d is string => typeof d === "string") : []);
+  const memberList = (db: Db) => db.query<MemberOut>(
+    `SELECT m.id, m.name, m.email, m.kind, m.role, m.domains, m.avatar, m.active, k.prefix AS key_prefix, k.created_at AS key_created
+       FROM members m LEFT JOIN member_keys k ON k.member_id = m.id AND k.revoked_at IS NULL ORDER BY m.created_at, m.name`);
+  const present = (r: MemberOut) => ({
+    id: r.id, name: r.name, email: r.email, kind: r.kind, role: r.role, domains: domainsOf(r.domains), avatar: r.avatar, active: r.active,
+    key: r.key_prefix ? { prefix: r.key_prefix, created_at: r.key_created } : null,
+  });
+  const domainChoices = async (db: Db) => {
+    const base = vocabFor(false, (await readSettings(db)).domains).list;
+    const used = await db.query<{ team: string }>("SELECT DISTINCT team FROM items");
+    return [...new Set([...base, ...used.map((u) => u.team)])];
+  };
+  const checkAvatar = (v: unknown): { value: string | null } | { error: string } => {
+    if (v == null || v === "") return { value: null };
+    if (typeof v !== "string") return { error: "The avatar must be an image." };
+    if (v.startsWith("data:")) { const checked = checkPhoto(v); return "error" in checked ? checked : { value: checked.value }; }
+    const url = cleanPicture(v);
+    return url ? { value: url } : { error: "Use a photo or an https address." };
+  };
+
+  app.get("/api/members", async (c) => {
+    if (c.get("space").demo) return bad("The demo has no members.", 403);
+    const access = c.get("space").access;
+    if (access === null) return bad("You are not a member of this backlog.", 403);
+    let rows = await memberList(dbOf(c));
+    if (access && access.enforce && access.role === "member" && access.id) rows = rows.filter((r) => r.id === access.id);
+    return c.json({ members: rows.map(present) });
+  });
+
+  app.post("/api/members", async (c) => {
+    const denied = ownerOnly(c);
+    if (denied) return denied;
+    const b = await c.req.json<Record<string, unknown>>().catch(() => ({} as Record<string, unknown>));
+    const name = text(b.name).replace(/\s+/g, " ").slice(0, 60);
+    if (!name) return bad("Give the member a name.");
+    const kind = b.kind === "agent" || b.kind === "person" ? b.kind : "";
+    if (!kind) return bad("Kind is person or agent.");
+    const role = b.role === "owner" || b.role === "member" ? b.role : "";
+    if (!role) return bad("Role is owner or member.");
+    const emailRaw = text(b.email).toLowerCase();
+    if (kind === "agent" && emailRaw) return bad("An agent has no Google address.");
+    if (kind === "agent" && role === "owner") return bad("An agent cannot be an owner.");
+    if (kind === "person" && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailRaw)) return bad("A person needs the Google address they sign in with.");
+    const avatar = checkAvatar(b.avatar);
+    if ("error" in avatar) return bad(avatar.error);
+    const db = dbOf(c);
+    const allowed = await domainChoices(db);
+    const domains = Array.isArray(b.domains) ? b.domains.filter((d): d is string => typeof d === "string") : [];
+    if (domains.some((d) => !allowed.includes(d))) return bad("Pick domains from the list.");
+    const id = newId("mb"), actor = c.get("actor");
+    const result = await db.tx(async (q) => {
+      const [owners] = await q<{ n: number }>("SELECT count(*)::int AS n FROM members WHERE role = 'owner' AND active");
+      if ((owners?.n ?? 0) === 0 && role !== "owner") return { error: bad("The first member has to be an owner.") };
+      const [nameClash] = await q<{ id: string }>("SELECT id FROM members WHERE lower(name) = lower($1)", [name]);
+      if (nameClash) return { error: bad("That name is already a member.", 409) };
+      if (emailRaw) {
+        const [mailClash] = await q<{ id: string }>("SELECT id FROM members WHERE email = $1", [emailRaw]);
+        if (mailClash) return { error: bad("That address is already a member.", 409) };
+      }
+      await q("INSERT INTO members (id, name, email, kind, role, domains, avatar) VALUES ($1, $2, $3, $4, $5, $6, $7)", [id, name, emailRaw || null, kind, role, domains, avatar.value]);
+      await event(q, null, actor, "settings", `Added ${name} as ${role === "owner" ? "an owner" : "a member"}`, memberOf(c));
+      return { ok: true };
+    });
+    if ("error" in result) return result.error!;
+    const row = (await memberList(db)).find((r) => r.id === id);
+    return c.json({ member: row ? present(row) : { id, name } }, 201);
+  });
+
+  app.patch("/api/members/:id", async (c) => {
+    const denied = ownerOnly(c);
+    if (denied) return denied;
+    const b = await c.req.json<Record<string, unknown>>().catch(() => ({} as Record<string, unknown>));
+    const db = dbOf(c), actor = c.get("actor");
+    const result = await db.tx(async (q) => {
+      const [cur] = await q<{ id: string; name: string; kind: string; role: string; domains: unknown; active: boolean }>("SELECT id, name, kind, role, domains, active FROM members WHERE id = $1", [c.req.param("id")]);
+      if (!cur) return { error: bad("That member is not here.", 404) };
+      const name = "name" in b ? text(b.name).replace(/\s+/g, " ").slice(0, 60) : cur.name;
+      if (!name) return { error: bad("Give the member a name.") };
+      const role = "role" in b ? b.role : cur.role;
+      if (role !== "owner" && role !== "member") return { error: bad("Role is owner or member.") };
+      if (cur.kind === "agent" && role === "owner") return { error: bad("An agent cannot be an owner.") };
+      const active = "active" in b ? b.active === true : cur.active;
+      if (cur.role === "owner" && cur.active && (role !== "owner" || !active)) {
+        // Lock every active owner, in id order, so two demotions cannot both pass the count.
+        const owners = await q<{ id: string }>("SELECT id FROM members WHERE role = 'owner' AND active ORDER BY id FOR UPDATE");
+        if (!owners.some((o) => o.id !== cur.id)) return { error: bad("The backlog needs an owner.", 409) };
+      }
+      let domains = domainsOf(cur.domains);
+      if ("domains" in b) {
+        if (!Array.isArray(b.domains)) return { error: bad("Pick domains from the list.") };
+        const wanted = b.domains.filter((d): d is string => typeof d === "string");
+        const allowed = await domainChoices(db);
+        if (wanted.some((d) => !allowed.includes(d)) || wanted.length !== b.domains.length) return { error: bad("Pick domains from the list.") };
+        domains = wanted;
+      }
+      const avatar = "avatar" in b ? checkAvatar(b.avatar) : null;
+      if (avatar && "error" in avatar) return { error: bad(avatar.error) };
+      const [nameClash] = await q<{ id: string }>("SELECT id FROM members WHERE lower(name) = lower($1) AND id <> $2", [name, cur.id]);
+      if (nameClash) return { error: bad("That name is already a member.", 409) };
+      if (avatar) await q("UPDATE members SET name = $2, role = $3, domains = $4, avatar = $5, active = $6, updated_at = now() WHERE id = $1", [cur.id, name, role, domains, avatar.value, active]);
+      else await q("UPDATE members SET name = $2, role = $3, domains = $4, active = $5, updated_at = now() WHERE id = $1", [cur.id, name, role, domains, active]);
+      await event(q, null, actor, "settings", `Changed ${name}`, memberOf(c));
+      return { ok: true };
+    });
+    if ("error" in result) return result.error!;
+    const row = (await memberList(db)).find((r) => r.id === c.req.param("id"));
+    return c.json({ member: row ? present(row) : null });
+  });
+
+  app.post("/api/members/:id/key", async (c) => {
+    const denied = ownerOnly(c);
+    if (denied) return denied;
+    const made = newMemberKey(), db = dbOf(c), actor = c.get("actor");
+    const result = await db.tx(async (q) => {
+      const [m] = await q<{ id: string; name: string; kind: string }>("SELECT id, name, kind FROM members WHERE id = $1", [c.req.param("id")]);
+      if (!m) return { error: bad("That member is not here.", 404) };
+      if (m.kind !== "agent") return { error: bad("Only an agent has a key.") };
+      await q("UPDATE member_keys SET revoked_at = now() WHERE member_id = $1 AND revoked_at IS NULL", [m.id]);
+      await q("INSERT INTO member_keys (id, member_id, key_hash, prefix) VALUES ($1, $2, $3, $4)", [newId("mk"), m.id, made.hash, made.prefix]);
+      await event(q, null, actor, "settings", `Created a key for ${m.name}`, memberOf(c));
+      return { ok: true };
+    });
+    if ("error" in result) return result.error!;
+    return c.json({ key: made.key, prefix: made.prefix }, 201);
+  });
+
+  app.delete("/api/members/:id/key", async (c) => {
+    const denied = ownerOnly(c);
+    if (denied) return denied;
+    const db = dbOf(c), actor = c.get("actor");
+    await db.tx(async (q) => {
+      const [m] = await q<{ name: string }>("SELECT name FROM members WHERE id = $1", [c.req.param("id")]);
+      await q("UPDATE member_keys SET revoked_at = now() WHERE member_id = $1 AND revoked_at IS NULL", [c.req.param("id")]);
+      if (m) await event(q, null, actor, "settings", `Revoked ${m.name}'s key`, memberOf(c));
+    });
+    return c.json({ ok: true });
+  });
+
+  /* A comment is on any card. A check is a logged verdict on a card the caller owns, and it is what the card shows as its latest check. */
+
+  app.post("/api/items/:id/comments", async (c) => {
+    const b = await c.req.json<Record<string, unknown>>().catch(() => ({} as Record<string, unknown>));
+    const note = text(b.text);
+    if (!note) return bad("Write the comment.");
+    if (note.length > 2000) return bad("That comment is too long.");
+    const actor = c.get("actor"), db = dbOf(c);
+    const result = await db.tx(async (q) => {
+      const item = await one(q, c.req.param("id"));
+      if (!item) return { error: bad("That item no longer exists.", 404) };
+      const denied = refuseAct(c, "comment", item);
+      if (denied) return { error: denied };
+      await event(q, item.id, actor, "comment", note, memberOf(c));
+      return { ok: true };
+    });
+    return "error" in result ? result.error! : c.json({ ok: true }, 201);
+  });
+
+  app.post("/api/items/:id/checks", async (c) => {
+    const b = await c.req.json<Record<string, unknown>>().catch(() => ({} as Record<string, unknown>));
+    const name = text(b.name), verdict = text(b.verdict).toLowerCase();
+    if (!/^[A-Za-z][A-Za-z0-9 .\-]{0,30}$/.test(name)) return bad("Name the check in a few words.");
+    if (verdict !== "pass" && verdict !== "fail") return bad("A check is pass or fail.");
+    const extra = text(b.note).slice(0, 500);
+    const detail = `${name}: ${verdict}` + (extra ? `. ${extra}` : "");
+    const actor = c.get("actor"), db = dbOf(c);
+    const result = await db.tx(async (q) => {
+      const item = await one(q, c.req.param("id"));
+      if (!item) return { error: bad("That item no longer exists.", 404) };
+      const denied = refuseAct(c, "log", item);
+      if (denied) return { error: denied };
+      await event(q, item.id, actor, "logged", detail, memberOf(c));
+      return { ok: true };
+    });
+    return "error" in result ? result.error! : c.json({ ok: true }, 201);
   });
 
   app.all("/api/*", () => bad("No such endpoint.", 404));

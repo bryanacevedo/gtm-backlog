@@ -1,7 +1,7 @@
 /* Cloudflare entry point: the hosted app, two spaces behind one link (the same as `node src/server/node.ts --hosted`).
 
    Demo   Postgres at DEMO_DATABASE_URL. Anyone can use it; the nightly cron reloads the sample into it.
-   Real   Postgres at DATABASE_URL, for allowlisted Google accounts and the WRITE_KEY header. No sample is ever loaded.
+   Real   Postgres at DATABASE_URL, for allowlisted Google accounts, an agent's own key, and the deprecated WRITE_KEY header. No sample is ever loaded.
 
    The space is chosen from credentials in `createHosted` (hosted.ts), exactly as on Node. Every request opens
    one short-lived connection per space it uses, through Supabase's transaction pooler, and closes it after.
