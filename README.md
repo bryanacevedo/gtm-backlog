@@ -147,7 +147,7 @@ The demo shows a slim bar on every screen: sample company, invented data, edits 
 
 ## Keyboard
 
-`1` to `4` switch views, `j` and `k` move through rows (Triage, Queue, Board), `↵` opens, `←` and `→` move a card between stages, `a`, `m` and `d` decide in Triage (`a` with an invalid value says why it did nothing), `c` opens a new request, `Esc` closes or goes back, `?` lists every key.
+`1` to `5` switch views, `j` and `k` move through rows (Triage, Queue, Board), `↵` opens, `←` and `→` move a card between stages, `a`, `m` and `d` decide in Triage (`a` with an invalid value says why it did nothing), `c` opens a new request, `Esc` closes or goes back, `?` lists every key.
 
 ## License
 

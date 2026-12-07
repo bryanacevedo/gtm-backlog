@@ -16,21 +16,23 @@ The test for every screen: **a sales leader opens it cold and in 10 seconds know
 
 The demo has no accounts: the app asks for a display name once, keeps it in the browser and sends it with every write, and the activity log records it. The real backlog is behind Google sign-in for an allowlist. A member row then says whether that person is the owner or a member, and which domains they own; an agent signs with its own key instead of Google. The log records the member. The shared `WRITE_KEY` still writes as an owner and is deprecated. See [ROLES.md](ROLES.md).
 
-## One object, six stages
+## One object, seven stages
 
 A request and a backlog item are the same record. Submitting a request creates an item in `triage`. Triage accepts it into `idea` with a first score, declines it with a reason, or merges it into another item (declined, pointing at the item that covers it).
 
 | From | Allowed moves |
 |---|---|
 | triage | idea, declined |
-| idea | building, declined, triage |
-| building | idea, live |
+| idea | building, parked, declined, triage |
+| parked | idea, building, declined |
+| building | idea, parked, live, declined |
 | live | building, retired |
-| declined | triage (reopen) |
-| retired | live (revive) |
+| declined | triage, idea (restore, from Archive) |
+| retired | live (revive, from Archive) |
 
 - Going **live** needs a link to the shipped system. The first time an item goes live, `live_at` is set.
 - **Declining** or **retiring** needs a reason, which the requester sees.
+- **Parking** (added 2026-12-07) needs a note saying what the item waits on, outside the team. The server appends it to the decision note as "Parked YYYY-MM-DD: ...". Parked items are not counted as open work in the Queue or the team counts.
 - The rules live once in `src/shared/domain.ts`. The API enforces them, the app uses the same code to move cards before the server confirms, and the database enforces the two that matter most as `CHECK` constraints.
 
 ## Score
@@ -61,8 +63,9 @@ Nobody types a score. The app ranks with a shared function, and Postgres carries
 |---|---|---|
 | 1 | Triage | An inbox. Requests on the left, the decision on the right, with a live preview of where the request lands in the queue before anyone accepts it. `a` accept, `m` merge, `d` decline. |
 | 2 | Queue | Everything in idea and building, ranked. Every score input has its own column. |
-| 3 | Board | Idea, building, live. Drag a card, or focus it and use the arrow keys. Moves apply instantly and roll back visibly if the server refuses. |
+| 3 | Board | Idea, parked, building, live. Drag a card, or focus it and use the arrow keys. Moves apply instantly and roll back visibly if the server refuses. |
 | 4 | Shipped | The leadership changelog, grouped by month, with each system's latest result. |
+| 5 | Archive | Declined and retired requests by month, with the reason and a Restore button (declined back to Idea, retired back to Live). |
 | | Item page | Every field edits in place, plus score, results and activity. |
 
 ## Design
