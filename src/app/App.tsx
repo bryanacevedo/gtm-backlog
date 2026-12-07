@@ -10,6 +10,7 @@ import { VIEW_WORDS } from "../shared/words";
 import { Board } from "./views/Board";
 import { ItemPage } from "./views/ItemPage";
 import { Queue } from "./views/Queue";
+import { Archive } from "./views/Archive";
 import { Shipped } from "./views/Shipped";
 import { Triage } from "./views/Triage";
 
@@ -18,6 +19,7 @@ const NAV = [
   { key: "2", view: "queue", path: "/", name: "Queue", icon: Icon.list },
   { key: "3", view: "board", path: "/board", name: "Board", icon: Icon.board },
   { key: "4", view: "shipped", path: "/shipped", name: "Shipped", icon: Icon.ship },
+  { key: "5", view: "archive", path: "/archive", name: "Archive", icon: Icon.archive },
 ] as const;
 
 /* The rail button is the page's primary action only on views that have none of their own. */
@@ -52,6 +54,7 @@ export function App() {
       queue: items.filter((i) => OPEN.includes(i.stage)).length,
       board: items.filter((i) => ["idea", "building", "live"].includes(i.stage)).length,
       shipped: items.filter((i) => i.live_at).length,
+      archive: items.filter((i) => i.stage === "declined" || i.stage === "retired").length,
       // The demo lists every team (Marketing included, even at 0); the real space lists only teams with open requests.
       teams: teamsOf(items, vocab.list).map((t) => [t, items.filter((i) => OPEN.includes(i.stage) && i.team === t).length] as const).filter(([, n]) => meta?.demo || n > 0),
     };
@@ -84,6 +87,7 @@ export function App() {
     triage: [[["j", "k"], "next request"], [["a"], "accept"], [["m"], "merge"], [["d"], "decline"]],
     item: [[["←", "→"], "change stage"], [["Esc"], "back"]],
     shipped: [],
+    archive: [],
   };
 
   return (
@@ -144,6 +148,7 @@ export function App() {
             : route.view === "board" ? <Board shared={shared} />
             : route.view === "triage" ? <Triage shared={shared} />
             : route.view === "shipped" ? <Shipped />
+            : route.view === "archive" ? <Archive />
             : <Queue shared={shared} />}
         </main>
         {route.view !== "triage" && (

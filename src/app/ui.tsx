@@ -136,6 +136,7 @@ export const Icon = {
   inbox: () => <svg viewBox="0 0 16 16" {...P} aria-hidden="true"><path d="M2 9.5 3.6 3.2a1 1 0 0 1 1-.7h6.8a1 1 0 0 1 1 .7L14 9.5V13a.5.5 0 0 1-.5.5h-11A.5.5 0 0 1 2 13V9.5Z" /><path d="M2 9.5h3.2l.8 1.6h4l.8-1.6H14" /></svg>,
   list: () => <svg viewBox="0 0 16 16" {...P} aria-hidden="true"><path d="M5.5 4h8M5.5 8h8M5.5 12h8" /><circle cx="2.6" cy="4" r=".6" fill="currentColor" /><circle cx="2.6" cy="8" r=".6" fill="currentColor" /><circle cx="2.6" cy="12" r=".6" fill="currentColor" /></svg>,
   board: () => <svg viewBox="0 0 16 16" {...P} aria-hidden="true"><rect x="2" y="2.5" width="3.4" height="11" rx="1" /><rect x="6.3" y="2.5" width="3.4" height="7" rx="1" /><rect x="10.6" y="2.5" width="3.4" height="9" rx="1" /></svg>,
+  archive: () => <svg viewBox="0 0 16 16" {...P} aria-hidden="true"><rect x="2" y="2.5" width="12" height="3.2" rx="1" /><path d="M3 5.7V12.5a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1V5.7" /><path d="M6.4 8.6h3.2" /></svg>,
   ship: () => <svg viewBox="0 0 16 16" {...P} aria-hidden="true"><path d="M8 2.5v8M4.8 5.7 8 2.5l3.2 3.2" /><path d="M2.5 10.5v2a1 1 0 0 0 1 1h9a1 1 0 0 0 1-1v-2" /></svg>,
   plus: () => <svg viewBox="0 0 16 16" {...P} aria-hidden="true"><path d="M8 3v10M3 8h10" /></svg>,
   back: () => <svg viewBox="0 0 16 16" {...P} strokeWidth={1.6} aria-hidden="true"><path d="m10 3.5-4.5 4.5 4.5 4.5" /></svg>,

@@ -143,9 +143,9 @@ export function validateInputs(x: Partial<ScoreInputs>): string | null {
 const ALLOWED: Record<Stage, Stage[]> = {
   triage: ["idea", "declined"],
   idea: ["building", "declined", "triage"],
-  building: ["idea", "live"],
+  building: ["idea", "live", "declined"],
   live: ["building", "retired"],
-  declined: ["triage"],
+  declined: ["triage", "idea"],
   retired: ["live"],
 };
 

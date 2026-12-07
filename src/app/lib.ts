@@ -5,7 +5,7 @@ import { useSyncExternalStore } from "react";
 /* ----------------------------------------------------------------- router */
 
 export type Route =
-  | { view: "queue" | "board" | "triage" | "shipped" }
+  | { view: "queue" | "board" | "triage" | "shipped" | "archive" }
   | { view: "item"; id: string };
 
 export function parseRoute(path: string): Route {
@@ -14,6 +14,7 @@ export function parseRoute(path: string): Route {
   if (path.startsWith("/board")) return { view: "board" };
   if (path.startsWith("/triage")) return { view: "triage" };
   if (path.startsWith("/shipped")) return { view: "shipped" };
+  if (path.startsWith("/archive")) return { view: "archive" };
   return { view: "queue" };
 }
 

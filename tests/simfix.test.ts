@@ -14,7 +14,7 @@ describe("the vocabulary", () => {
   it("explains every term the simulation flagged, and the four screens", () => {
     const terms = WORDS.map((w) => w.term);
     for (const t of ["Impact", "Reach", "Confidence", "Effort", "Score", "Silent", "Drift", "Proposed scores", "Open PRs, Merged", "Tool names"]) expect(terms, t).toContain(t);
-    expect(VIEW_WORDS.map((v) => v.name)).toEqual(["Triage", "Queue", "Board", "Shipped"]);
+    expect(VIEW_WORDS.map((v) => v.name)).toEqual(["Triage", "Queue", "Board", "Shipped", "Archive"]);
   });
   it("states the score formula and the silence window from the code, not from memory", () => {
     expect(WORDS.find((w) => w.term === "Score")!.line).toContain("Impact × reach × confidence ÷ effort");

@@ -21,6 +21,7 @@ export const VIEW_WORDS: readonly { name: string; line: string }[] = [
   { name: "Queue", line: "Every open request in rank order, highest score first." },
   { name: "Board", line: "Requests as cards in 3 columns: Idea and Building (the open ones, as in Queue) and Live (shipped)." },
   { name: "Shipped", line: "What has gone live, with the results logged after release." },
+  { name: "Archive", line: "Requests you dropped or retired, with the reason. Restore one and it returns to the queue or to Live." },
 ];
 
 export const WORDS: readonly { term: string; line: string }[] = [

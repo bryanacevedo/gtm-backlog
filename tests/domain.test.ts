@@ -74,3 +74,13 @@ describe("validateInputs", () => {
     expect(validateInputs({ impact: 4, confidence: 80 })).toBeNull();
   });
 });
+
+describe("archive moves", () => {
+  it("drops a building request with a reason and restores a declined one to Idea", () => {
+    expect(moveError({ stage: "building", system_url: null }, "declined", { note: "Not worth it now" })).toBeNull();
+    expect(moveError({ stage: "building", system_url: null }, "declined")).toMatch(/Say why/);
+    expect(moveError({ stage: "declined", system_url: null }, "idea")).toBeNull();
+    expect(moveError({ stage: "declined", system_url: null }, "triage")).toBeNull();
+    expect(moveError({ stage: "retired", system_url: "https://x" }, "live")).toBeNull();
+  });
+});
