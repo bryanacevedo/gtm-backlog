@@ -66,6 +66,17 @@ export function openWithin(open: Promise<Db>, ms: number, message: string): Prom
   return Promise.race([open, late]).finally(() => clearTimeout(timer));
 }
 
+/** Runs at most `n` tasks at once; the rest wait their turn in order. */
+export function slots(n: number) {
+  let busy = 0;
+  const waiting: (() => void)[] = [];
+  return async <T>(task: () => Promise<T>): Promise<T> => {
+    if (busy >= n) await new Promise<void>((r) => waiting.push(r));
+    else busy++;
+    try { return await task(); } finally { const next = waiting.shift(); if (next) next(); else busy--; }
+  };
+}
+
 export async function postgresJs(url: string, opts: { max?: number; limitMs?: number } = {}): Promise<Db> {
   const { default: postgres } = await import("postgres");
   // prepare:false keeps it compatible with transaction-mode poolers (Supabase pooler, Hyperdrive).
@@ -76,12 +87,16 @@ export async function postgresJs(url: string, opts: { max?: number; limitMs?: nu
     connection: { TimeZone: "UTC" }, types: { date: { to: 1082, from: [1082], serialize: (x: string) => x, parse: (x: string) => x } } });
   // Nothing waits on the database for more than 20 s (opts.limitMs): a stuck query fails with a plain message instead of hanging the request.
   const ms = opts.limitMs ?? QUERY_LIMIT_MS;
-  const limit = <T>(p: Promise<T>): Promise<T> => withLimit(p, ms);
-  const query = async <T>(text: string, params: unknown[] = []) => clean<T>(await limit(sql.unsafe<Row[]>(text, params as never[])));
+  // No more queries in flight than connections. With one more, postgres.js pipelines it onto a busy connection, and through the
+  // Supabase transaction pooler a pipelined query stalls: /api/state hung 20 s for a signed-in user once the members lookup had left
+  // one connection open (2026-12-07; reproduced locally, 15 s stall pipelined, 357 ms not). Waiting for a slot counts toward the limit.
+  const gate = slots(opts.max ?? 5);
+  const limit = <T>(p: () => Promise<T>): Promise<T> => withLimit(gate(p), ms);
+  const query = async <T>(text: string, params: unknown[] = []) => clean<T>(await limit(() => sql.unsafe<Row[]>(text, params as never[])));
   return {
     query,
-    tx: (fn) => limit(sql.begin(async (t) => fn(async <T>(text: string, params: unknown[] = []) => clean<T>(await t.unsafe<Row[]>(text, params as never[]))))) as Promise<never>,
-    exec: async (script) => { await limit(sql.begin(async (t) => { await t.unsafe(script); })); },
+    tx: (fn) => limit(() => sql.begin(async (t) => fn(async <T>(text: string, params: unknown[] = []) => clean<T>(await t.unsafe<Row[]>(text, params as never[]))))) as Promise<never>,
+    exec: async (script) => { await limit(() => sql.begin(async (t) => { await t.unsafe(script); })); },
     close: () => sql.end({ timeout: 5 }),
     // A transaction-level lock: held by one open transaction (safe behind transaction-mode poolers), released at commit.
     withLock: <T>(fn: () => Promise<T>) => sql.begin(async (t) => {
