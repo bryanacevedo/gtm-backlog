@@ -19,7 +19,7 @@ export const VALUE_LINE = "GTM engineering requests, ranked by what they are wor
 export const VIEW_WORDS: readonly { name: string; line: string }[] = [
   { name: "Triage", line: "New requests waiting for a decision. Accept puts one in the ranked queue; decline closes it." },
   { name: "Queue", line: "Every open request in rank order, highest score first." },
-  { name: "Board", line: "Requests as cards in 3 columns: Idea and Building (the open ones, as in Queue) and Live (shipped)." },
+  { name: "Board", line: "Requests as cards in 4 columns: Idea and Building (the open ones, as in Queue), Parked (waiting on something) and Live (shipped)." },
   { name: "Shipped", line: "What has gone live, with the results logged after release." },
   { name: "Archive", line: "Requests you dropped or retired, with the reason. Restore one and it returns to the queue or to Live." },
 ];
@@ -31,6 +31,7 @@ export const WORDS: readonly { term: string; line: string }[] = [
   { term: "Effort", line: "Engineering days to build it." },
   { term: "Score", line: "Impact × reach × confidence ÷ effort. Higher means more value per day of work." },
   { term: "Silent", line: `A live request with no result logged in the last ${SILENT_AFTER_DAYS} days. It may still run, but nobody can say what it is doing.` },
+  { term: "Parked", line: "A request that waits on something: an answer, a date or an event. The card keeps what it waits on, with the day it was parked." },
   { term: "Measured", line: `A live request with a result logged in the last ${SILENT_AFTER_DAYS} days.` },
   { term: "Proposed scores", line: "In Triage, an AI model proposes the 4 score inputs. A person reviews them and decides. This demo shows sample proposals and makes no live call." },
   { term: "Drift", line: "How far a proposed value was from the value a person accepted, on average. Lower means the proposals held up." },

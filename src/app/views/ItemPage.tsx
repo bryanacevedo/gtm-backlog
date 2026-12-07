@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { CONFIDENCE, FLOW, IMPACT_RUBRIC, SCORE_HELP, cap, canMove, hasWork, isScoreStale, isSilent, score, type Item, type ShipLogEntry, type Stage } from "../../shared/domain";
+import { CONFIDENCE, FLOW, STAGES, IMPACT_RUBRIC, SCORE_HELP, cap, canMove, hasWork, isScoreStale, isSilent, score, type Item, type ShipLogEntry, type Stage } from "../../shared/domain";
 import { kindWord, linkDate, parseWorkLink, stateWord, type WorkLink } from "../../shared/work";
 import type { Shared } from "../App";
 import { TouchPicker, planMove } from "../forms";
@@ -13,6 +13,7 @@ import { FilesSection, useFilesOn } from "../files";
 /* The one forward move of each stage is the page's primary action. Everything else is reached from the stage word. */
 const PRIMARY: Partial<Record<Stage, { to: Stage; text: string }>> = {
   triage: { to: "idea", text: "Accept" }, idea: { to: "building", text: "Start building" },
+  parked: { to: "building", text: "Resume building" },
   building: { to: "live", text: "Mark live" }, declined: { to: "triage", text: "Reopen request" },
 };
 
@@ -55,11 +56,11 @@ export function ItemPage({ id, shared }: { id: string; shared: Shared }) {
   const links = data.workLinks.filter((l) => l.item_id === item.id);
   // Building and live items read the problem, the work and the results in one column; once it is live the results come first.
   const showWork = hasWork(item);
-  const resultsFirst = item.stage !== "building";
+  const resultsFirst = item.stage !== "building" && item.stage !== "parked";
   const events = data.events.filter((e) => e.item_id === item.id);
   const silent = isSilent(item, log, now);
   const merged = item.merged_into ? data.items.find((i) => i.id === item.merged_into) : null;
-  const moves = movable ? (["triage", "idea", "building", "live", "declined", "retired"] as Stage[]).filter((s) => canMove(item.stage, s)) : [];
+  const moves = movable ? STAGES.filter((s) => canMove(item.stage, s)) : [];
   const primary = movable ? PRIMARY[item.stage] : undefined;
   const hasScore = score(item) != null;
   const showSystem = ["building", "live", "retired"].includes(item.stage) || !!item.system_url;
@@ -97,9 +98,9 @@ export function ItemPage({ id, shared }: { id: string; shared: Shared }) {
               <div className="sect-head"><h2 id="problem">Problem</h2></div>
               <Inline kind="textarea" value={item.problem} placeholder="Describe the problem" ariaLabel="problem" onSave={save("problem")} locked={!editable} />
             </section>
-            {(item.stage === "building" || item.stage === "live") && (
+            {(item.stage === "building" || item.stage === "parked" || item.stage === "live") && (
               <section className="sect" aria-labelledby="done">
-                <div className="sect-head"><h2 id="done">{item.stage === "live" ? "What was done" : "What is being done"}</h2></div>
+                <div className="sect-head"><h2 id="done">{item.stage === "live" ? "What was done" : item.stage === "parked" ? "Where it stands" : "What is being done"}</h2></div>
                 <Inline kind="textarea" value={item.decision_note} placeholder="Say what was built and how it solved the problem" ariaLabel="what was done" onSave={save("decision_note")} locked={!editable} />
               </section>
             )}

@@ -158,7 +158,7 @@ function Decision({ item, items, declinedView, shared, onAccept, onBack, decide 
         <button className="btn icon phone-only" type="button" aria-label="Back to requests" onClick={onBack}><Icon.back /></button>
         <Team name={item.team} />
       </div>
-      <div className="decision-body swap">
+      <div className="decision-body">
         <div className="who"><Avatar name={item.requester} size="sm" /><b>{item.requester}</b><span>requested {ago(item.created_at)}</span><Code id={item.id} /></div>
         <h2><a href={`/item/${item.id}`} onClick={linkClick(`/item/${item.id}`)}>{item.title}</a></h2>
         <div className="problem"><Prose text={item.problem} /></div>

@@ -1,10 +1,10 @@
 /* The Board's rules with no DOM: how a column is ordered, where a dragged card will land, what each column head adds up,
    which stage an arrow key means, and what the work links say about a build. Pure, so the tests can reach it. */
 
-import { FLOW, isSilent, rank, score, type Item, type ShipLogEntry, type Stage } from "../shared/domain";
+import { BOARD, FLOW, isSilent, rank, score, type Item, type ShipLogEntry, type Stage } from "../shared/domain";
 import type { WorkLink } from "../shared/work";
 
-/** Idea and Building are ranked by score, unscored last (the Queue's own order). Live is newest first. The order is the product's, not the pointer's. */
+/** Idea, Parked and Building are ranked by score, unscored last (the Queue's own order). Live is newest first. The order is the product's, not the pointer's. */
 export function sortStage(stage: Stage, items: Item[]): Item[] {
   return stage === "live"
     ? [...items].sort((a, b) => (b.live_at ?? "").localeCompare(a.live_at ?? ""))
@@ -13,8 +13,8 @@ export function sortStage(stage: Stage, items: Item[]): Item[] {
 
 /** The columns of the board for an optional team filter. */
 export function columnsOf(items: Item[], team: string | null): Record<Stage, Item[]> {
-  const mine = items.filter((i) => FLOW.includes(i.stage) && (!team || i.team === team));
-  return Object.fromEntries(FLOW.map((s) => [s, sortStage(s, mine.filter((i) => i.stage === s))])) as Record<Stage, Item[]>;
+  const mine = items.filter((i) => BOARD.includes(i.stage) && (!team || i.team === team));
+  return Object.fromEntries(BOARD.map((s) => [s, sortStage(s, mine.filter((i) => i.stage === s))])) as Record<Stage, Item[]>;
 }
 
 /** The item as it would be once moved: a new stage, the day it changed, and (for Live) the day it first went live. */
@@ -29,8 +29,10 @@ export function slotIndex(stage: Stage, column: Item[], moved: Item, nowIso: str
   return next.findIndex((i) => i.id === moved.id);
 }
 
-/** The stage one step left or right of this one on the board, or null at an edge. */
+/** The stage one step left or right of this one along the build flow, or null at an edge. Parked is off the flow:
+    arrows step Idea, Building, Live, and a parked card steps back to Idea or on to Building. */
 export function stageStep(stage: Stage, dir: -1 | 1): Stage | null {
+  if (stage === "parked") return dir === 1 ? "building" : "idea";
   const i = FLOW.indexOf(stage);
   return i < 0 ? null : FLOW[i + dir] ?? null;
 }
@@ -55,7 +57,7 @@ export interface ColumnSums { score?: number; unscored?: number; openPrs?: numbe
 export function columnSums(stage: Stage, list: Item[], links: Pick<WorkLink, "item_id" | "kind" | "state">[], log: ShipLogEntry[], now: Date): ColumnSums {
   if (!list.length) return {};
   const sum = () => Math.round(list.reduce((n, i) => n + (score(i) ?? 0), 0));
-  if (stage === "idea") {
+  if (stage === "idea" || stage === "parked") {
     const unscored = list.filter((i) => score(i) == null).length;
     return { score: sum(), ...(unscored ? { unscored } : {}) };
   }

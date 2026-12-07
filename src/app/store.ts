@@ -204,7 +204,7 @@ export async function moveItem(id: string, to: Stage, opts: MoveOpts = {}): Prom
     const { item } = await call<{ item: Item }>("POST", `/api/items/${id}/move`, { to, expect: before.stage, ...send });
     replaceItem(item); flash(id); refreshEvents();
     if (!opts.silent) {
-      const canUndo = to !== "live" && to !== "declined" && to !== "retired" && before.stage !== "triage";
+      const canUndo = to !== "live" && to !== "declined" && to !== "retired" && before.stage !== "triage" && before.stage !== "parked"; // back to Parked needs a new note, so it is not an undo
       toast(`Moved “${short(item.title)}” to ${stageName(to)}.`, "info", canUndo ? () => moveItem(id, before.stage, { silent: true }) : undefined, canUndo ? opts.undoKey : undefined);
     }
     return true;
@@ -255,7 +255,7 @@ export async function removeLink(itemId: string, link: WorkLink): Promise<boolea
 }
 
 const short = (s: string) => (s.length > 40 ? s.slice(0, 38) + "…" : s);
-const stageName = (s: Stage) => ({ triage: "Triage", idea: "Idea", building: "Building", live: "Live", declined: "Declined", retired: "Retired" })[s];
+const stageName = (s: Stage) => ({ triage: "Triage", idea: "Idea", parked: "Parked", building: "Building", live: "Live", declined: "Declined", retired: "Retired" })[s];
 
 
 /* -------------------------------------------------------- proposed scores */

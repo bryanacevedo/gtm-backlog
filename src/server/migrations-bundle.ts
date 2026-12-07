@@ -9,6 +9,7 @@ import m0004 from "../../migrations/0004_repair_json.sql";
 import m0005 from "../../migrations/0005_score_proposals.sql";
 import m0006 from "../../migrations/0006_attachments.sql";
 import m0007 from "../../migrations/0007_members.sql";
+import m0008p from "../../migrations/0008_parked.sql";
 
 export const MIGRATIONS: { name: string; sql: string }[] = [
   { name: "0001_init.sql", sql: m0001 },
@@ -18,4 +19,5 @@ export const MIGRATIONS: { name: string; sql: string }[] = [
   { name: "0005_score_proposals.sql", sql: m0005 },
   { name: "0006_attachments.sql", sql: m0006 },
   { name: "0007_members.sql", sql: m0007 },
+  { name: "0008_parked.sql", sql: m0008p },
 ];

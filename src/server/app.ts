@@ -380,13 +380,15 @@ export function createApp(getDb: () => Db | Promise<Db>, cfg: AppConfig) {
       const sets: Record<string, unknown> = { stage: to };
       if (b.system_url) sets.system_url = b.system_url;
       if (to === "declined" || to === "retired") sets.decision_note = note;
+      // Parking keeps what was done so far and adds the reason with the date, so the card still says why it exists and why it waits.
+      if (to === "parked") sets.decision_note = `${item.decision_note?.trim() ? `${item.decision_note.trim()}\n\n` : ""}Parked ${new Date().toISOString().slice(0, 10)}: ${note}`;
       if (merged) sets.merged_into = merged.id;
       if (to === "triage") { sets.decision_note = null; sets.merged_into = null; }
       const keys = Object.keys(sets);
       const extra = ["stage_changed_at = now()", "updated_at = now()"];
       if (to === "live" && !item.live_at) extra.push("live_at = now()");
       await q(`UPDATE items SET ${[...keys.map((k, i) => `${k} = $${i + 2}${k === "stage" ? "::stage" : ""}`), ...extra].join(", ")} WHERE id = $1`, [item.id, ...keys.map((k) => sets[k])]);
-      const detail = merged ? `Merged into “${merged.title}”` : item.stage === "triage" && to === "idea" ? "Accepted into Idea" : `${label(item.stage)} → ${label(to)}`;
+      const detail = merged ? `Merged into “${merged.title}”` : item.stage === "triage" && to === "idea" ? "Accepted into Idea" : `${label(item.stage)} → ${label(to)}${to === "parked" ? `: ${note}` : ""}`;
       await event(q, item.id, actor, item.stage === "triage" ? "triaged" : "moved", detail, memberOf(c));
       const after = await one(q, item.id);
       // Leaving triage settles the proposal: what the request was given is kept next to what was proposed.

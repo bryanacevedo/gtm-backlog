@@ -6,7 +6,8 @@ import { isScoreStale, rank, score, teamsOf, type Item } from "../shared/domain.
 
 type Row = {
   title: string; problem: string; team: string; requester: string; touches: string[];
-  stage: "triage" | "idea" | "building" | "live" | "declined" | "retired";
+  stage: "triage" | "idea" | "parked" | "building" | "live" | "declined" | "retired";
+  parkedFromDaysAgo?: number; // a parked item that was being built: the day the build started
   owner?: string; impact?: number; reach?: number; confidence?: number; effort?: number;
   scoredDaysAgo?: number; createdDaysAgo: number; stageDaysAgo: number; liveDaysAgo?: number; acceptDaysAgo?: number;
   system?: string; note?: string; target?: number; link?: string;
@@ -33,6 +34,10 @@ const rows: Row[] = [
     log: [{ daysAgo: 4, metric: "Median time to first touch in the test week", value: 22, unit: "min", note: "Down from about a day; the on-call rota is not wired in yet." }],
     work: [repo("inbound-speed", "five-minute-reply", 11), pr("inbound-speed", 23, "Route demo requests to the on-call rep", "open", 2), pr("inbound-speed", 21, "Send an instant acknowledgement", "merged", 6), pr("inbound-speed", 19, "Read the business-hours calendar", "merged", 9),
       session("inbound2", "Wire the on-call rota into routing", 2), session("inbound1", "Measure first-touch time from the CRM", 8)] },
+
+  // ---- parked (waits on something)
+  { title: "Renewal risk alerts from support tickets", problem: "Accounts that open angry tickets in the last 90 days of a contract churn more, and the account manager hears about it after the renewal call.", team: "Customer Success", requester: "Ava Lindqvist", touches: ["data quality", "reporting"], stage: "parked", owner: "Lena Fischer", impact: 4, reach: 25, confidence: 50, effort: 4, scoredDaysAgo: 13, createdDaysAgo: 20, stageDaysAgo: 5, parkedFromDaysAgo: 10, target: 21,
+    note: "Read 90 days of tickets and drafted the risk rules.\n\nParked: waits on read access to the support tool, which the support lead approves on Monday." },
 
   // ---- idea (the ranked queue)
   { title: "Partner request intake", problem: "Partner referrals arrive by email and DM and nobody logs them, so we cannot say which partners send pipeline.", team: "Partnerships", requester: "Tomás Rivera", touches: ["pipeline", "reporting"], stage: "idea", impact: 4, reach: 15, confidence: 100, effort: 2, scoredDaysAgo: 1, createdDaysAgo: 6, stageDaysAgo: 1 },
@@ -138,10 +143,12 @@ export function seedSql(nowMs: number = Date.now()): string {
     addEvent(id(i), r.createdDaysAgo, r.requester, "created", "Submitted the request");
     // The triage decision is dated to match "since" on the item page: an idea or a declined request was decided the day it entered its stage.
     // Items that went on to be built were accepted a little before the build move, never before they were requested.
-    const buildDaysAgo = r.liveDaysAgo != null ? r.liveDaysAgo + 3 : r.stageDaysAgo;
+    const buildDaysAgo = r.liveDaysAgo != null ? r.liveDaysAgo + 3 : r.parkedFromDaysAgo ?? r.stageDaysAgo;
     const decidedDaysAgo = r.stage === "idea" || r.stage === "declined" ? r.stageDaysAgo : r.acceptDaysAgo ?? Math.min(r.createdDaysAgo, buildDaysAgo + 2);
     if (r.stage !== "triage") addEvent(id(i), decidedDaysAgo, "Sam Ortiz", "triaged", r.stage === "declined" ? (merged ? "Merged" : "Declined") : "Accepted into Idea");
     if (r.stage === "building" || r.stage === "live" || r.stage === "retired") addEvent(id(i), buildDaysAgo, r.owner ?? "Sam Ortiz", "moved", "Idea → Building");
+    if (r.stage === "parked" && r.parkedFromDaysAgo != null) addEvent(id(i), r.parkedFromDaysAgo, r.owner ?? "Sam Ortiz", "moved", "Idea → Building");
+    if (r.stage === "parked") addEvent(id(i), r.stageDaysAgo, r.owner ?? "Sam Ortiz", "moved", `${r.parkedFromDaysAgo != null ? "Building" : "Idea"} → Parked: ${r.note?.split("Parked: ").at(-1) ?? ""}`);
     if (r.liveDaysAgo != null) addEvent(id(i), r.liveDaysAgo, r.owner ?? "Sam Ortiz", "moved", "Building → Live");
     if (r.stage === "retired") addEvent(id(i), r.stageDaysAgo, r.owner ?? "Sam Ortiz", "moved", "Live → Retired");
     for (const w of r.work ?? []) {

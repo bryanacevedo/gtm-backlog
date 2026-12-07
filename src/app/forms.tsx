@@ -130,7 +130,7 @@ export function NewRequest({ onClose, onCreated }: { onClose: () => void; onCrea
 
 /* ------------------------------------------------- moves that need a fact */
 
-export type PendingMove = { item: Item; to: Stage; mode: "link" | "reason" | "decline"; focus?: "target" };
+export type PendingMove = { item: Item; to: Stage; mode: "link" | "reason" | "decline" | "park"; focus?: "target" };
 
 export function MoveDialog({ pending, onClose }: { pending: PendingMove; onClose: () => void }) {
   const { item, to, mode } = pending;
@@ -139,10 +139,12 @@ export function MoveDialog({ pending, onClose }: { pending: PendingMove; onClose
   const [target, setTarget] = useState("");
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const candidates = items.filter((i) => i.id !== item.id && ["idea", "building", "live"].includes(i.stage)).sort((a, b) => a.title.localeCompare(b.title));
+  const candidates = items.filter((i) => i.id !== item.id && ["idea", "parked", "building", "live"].includes(i.stage)).sort((a, b) => a.title.localeCompare(b.title));
 
   const copy = mode === "link"
     ? { title: "Mark it live", cta: "Mark live", label: "System link (repo, workflow or dashboard)" }
+    : mode === "park"
+      ? { title: "Park it", cta: "Park", label: "What it is waiting on" }
     : mode === "decline"
       ? { title: "Decline this request", cta: target ? "Merge request" : "Decline request", label: target ? "Note for the requester (optional)" : "Reason (the requester sees this)" }
       : { title: "Retire this system", cta: "Retire system", label: "Reason (what replaced it, or why it stopped)" };
@@ -150,6 +152,7 @@ export function MoveDialog({ pending, onClose }: { pending: PendingMove; onClose
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (mode === "link" && !/^https?:\/\/\S+$/.test(value.trim())) { setErr("Paste a link that starts with https://"); return; }
+    if (mode === "park" && !value.trim()) { setErr("Write what it is waiting on."); return; }
     if (mode !== "link" && !target && !value.trim()) { setErr("Write the reason; the requester will read it."); return; }
     setBusy(true);
     const ok = await moveItem(item.id, to, mode === "link" ? { system_url: value.trim() } : target ? { merged_into: target, note: value.trim() || undefined } : { note: value.trim() });
@@ -173,7 +176,7 @@ export function MoveDialog({ pending, onClose }: { pending: PendingMove; onClose
           <label htmlFor="mv-value">{copy.label}</label>
           {mode === "link"
             ? <input id="mv-value" className="input" type="url" inputMode="url" spellCheck={false} autoComplete="off" value={value} onChange={(e) => setValue(e.target.value)} placeholder="https://github.com/…" aria-invalid={!!err || undefined} />
-            : <textarea id="mv-value" className="textarea" value={value} onChange={(e) => setValue(e.target.value)} placeholder={target ? "Anything they should know…" : "Too broad to build as one item; the duplicate merge job covers…"} aria-invalid={!!err || undefined} />}
+            : <textarea id="mv-value" className="textarea" value={value} onChange={(e) => setValue(e.target.value)} placeholder={mode === "park" ? "Read access that the support lead approves on Monday…" : target ? "Anything they should know…" : "Too broad to build as one item; the duplicate merge job covers…"} aria-invalid={!!err || undefined} />}
         </div>
         {err && <p className="error-text" role="alert" style={{ margin: 0 }}>{err}</p>}
         <div className="dialog-foot">
@@ -188,6 +191,7 @@ export function MoveDialog({ pending, onClose }: { pending: PendingMove; onClose
 /** Decides whether a move can go straight through or needs a dialog first. */
 export function planMove(item: Item, to: Stage): PendingMove | null {
   if (to === "live" && !item.system_url) return { item, to, mode: "link" };
+  if (to === "parked") return { item, to, mode: "park" };
   if (to === "declined") return { item, to, mode: "decline" };
   if (to === "retired") return { item, to, mode: "reason" };
   return null;

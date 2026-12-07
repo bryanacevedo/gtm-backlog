@@ -53,22 +53,24 @@ export function MembersPanel() {
   return (
     <section className="set-block" aria-labelledby="set-members">
       <h3 id="set-members">Members</h3>
-      <div className="team-rows">
+      <div className="mem-rows">
         {(rows ?? []).map((m) => (
-          <div key={m.id}>
-            <div className="team-row list-row">
+          <div key={m.id} className="mem">
+            <div className="mem-row">
               <Avatar name={m.name} agent={m.kind === "agent"} />
               <span className="list-name">{m.name}{!m.active && <span className="list-n"> Inactive</span>}</span>
               <span className="list-n">{m.kind === "agent" ? "Agent" : "Person"}</span>
-              <select className="select" aria-label={`Role of ${m.name}`} value={m.role} disabled={busy} onChange={(e) => void run(() => patchMember(m.id, { role: e.target.value }).then(() => undefined))}>
+              <select className="select mem-role" aria-label={`Role of ${m.name}`} value={m.role} disabled={busy} onChange={(e) => void run(() => patchMember(m.id, { role: e.target.value }).then(() => undefined))}>
                 <option value="owner" disabled={m.kind === "agent"}>Owner</option>
                 <option value="member">Member</option>
               </select>
+              <div className="mem-acts">
               <button type="button" className="btn quiet compact" aria-expanded={open === m.id} onClick={() => setOpen(open === m.id ? null : m.id)}>Domains</button>
               {m.kind === "agent" && <span className="mono">{m.key?.prefix ?? "No key"}</span>}
               {m.kind === "agent" && <button type="button" className="btn quiet compact" disabled={busy} onClick={() => void run(async () => { const made = await mintKey(m.id); setSecret({ name: m.name, key: made.key }); })}>New key</button>}
               {m.kind === "agent" && m.key && <button type="button" className="btn quiet compact" disabled={busy} onClick={() => { if (window.confirm(`Revoke ${m.name}'s key?`)) void run(() => revokeKey(m.id)); }}>Revoke</button>}
               <button type="button" className="btn quiet compact" disabled={busy} onClick={() => { if (window.confirm(m.active ? `Deactivate ${m.name}?` : `Restore ${m.name}?`)) void run(() => patchMember(m.id, { active: !m.active }).then(() => undefined)); }}>{m.active ? "Deactivate" : "Restore"}</button>
+              </div>
             </div>
             {open === m.id && (
               <div className="checks" role="group" aria-label={`Domains ${m.name} owns`}>
@@ -89,7 +91,7 @@ export function MembersPanel() {
           <button type="button" className="btn quiet compact" onClick={() => setSecret(null)}>Hide</button>
         </div>
       )}
-      <div className="team-row list-row">
+      <div className="mem-add">
         <input className="input" aria-label="New member" placeholder="Name" value={draft.name} maxLength={60} autoComplete="off" onChange={(e) => setDraft({ ...draft, name: e.target.value })} />
         <select className="select" aria-label="Kind" value={draft.kind} onChange={(e) => { const kind = e.target.value as "person" | "agent"; setDraft({ ...draft, kind, role: kind === "agent" ? "member" : draft.role }); }}>
           <option value="agent">Agent</option>

@@ -1,5 +1,5 @@
 import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
-import { OPEN, cap, teamsOf } from "../shared/domain";
+import { BOARD, OPEN, cap, teamsOf } from "../shared/domain";
 import { MoveDialog, NewRequest, type PendingMove } from "./forms";
 import { isTyping, linkClick, navigate, parseRoute, useLocation } from "./lib";
 import { useRights } from "./access";
@@ -53,7 +53,7 @@ export function App() {
     return {
       triage: items.filter((i) => i.stage === "triage").length,
       queue: items.filter((i) => OPEN.includes(i.stage)).length,
-      board: items.filter((i) => ["idea", "building", "live"].includes(i.stage)).length,
+      board: items.filter((i) => BOARD.includes(i.stage)).length,
       shipped: items.filter((i) => i.live_at).length,
       archive: items.filter((i) => i.stage === "declined" || i.stage === "retired").length,
       // The demo lists every team (Marketing included, even at 0); the real space lists only teams with open requests.
@@ -104,7 +104,7 @@ export function App() {
             {data && <span className="count">{counts[n.view]}</span>}
           </a>
         ))}
-        {counts.teams.length > 0 && <div className="rail-group" title={`Open requests per ${vocab.one}: Idea and Building. Triage and Live are not counted.`}>{cap(vocab.many)}, open</div>}
+        {counts.teams.length > 0 && <div className="rail-group" title={`Open requests per ${vocab.one}: Idea and Building. Triage, Parked and Live are not counted.`}>{cap(vocab.many)}, open</div>}
         {counts.teams.map(([t, n]) => {
           const active = route.view === "queue" && activeTeam === t;
           const to = active ? "/" : `/?team=${encodeURIComponent(t)}`; // the selected team is the filter; picking it again clears it

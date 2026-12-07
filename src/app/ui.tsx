@@ -11,9 +11,9 @@ import { dismiss, useStore } from "./store";
 /* ------------------------------------------------------------------ stages */
 
 /* A stage is its word. State is carried by type weight and ink, never by a glyph or a colour (T4):
-   Building 500 ink-1, Idea 400 ink-2, Triage, Declined and Retired 400 ink-3, Silent 600 ink-1. */
+   Building 500 ink-1, Idea and Parked 400 ink-2, Triage, Declined and Retired 400 ink-3, Silent 600 ink-1. */
 const stageClass = (stage: Stage, silent: boolean) =>
-  silent ? "silent" : stage === "building" ? "st-building" : stage === "idea" ? "st-idea" : stage === "declined" || stage === "retired" || stage === "triage" ? "muted-stage" : "";
+  silent ? "silent" : stage === "building" ? "st-building" : stage === "idea" || stage === "parked" ? "st-idea" : stage === "declined" || stage === "retired" || stage === "triage" ? "muted-stage" : "";
 
 export function StageLabel({ stage, silent = false }: { stage: Stage; silent?: boolean }) {
   return <span className={`stage ${stageClass(stage, silent)}`.trim()}>{silent ? "Silent" : label(stage)}</span>;

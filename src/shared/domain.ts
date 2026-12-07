@@ -2,11 +2,13 @@
    The Worker enforces them and the app uses them to predict the result of a
    move before the server confirms it (optimistic UI), so both must agree. */
 
-export const STAGES = ["triage", "idea", "building", "live", "declined", "retired"] as const;
+export const STAGES = ["triage", "idea", "parked", "building", "live", "declined", "retired"] as const;
 export type Stage = (typeof STAGES)[number];
 
-/** The three stages a build passes through. The Board shows only these. */
+/** The three stages a build passes through. Arrow keys step along these. */
 export const FLOW: Stage[] = ["idea", "building", "live"];
+/** The Board's columns: the flow plus Parked, work that waits on something (Bryan, 2026-12-07). */
+export const BOARD: Stage[] = ["idea", "parked", "building", "live"];
 /** What the Queue ranks: work that is wanted but not shipped. */
 export const OPEN: Stage[] = ["idea", "building"];
 
@@ -144,8 +146,9 @@ export function validateInputs(x: Partial<ScoreInputs>): string | null {
 
 const ALLOWED: Record<Stage, Stage[]> = {
   triage: ["idea", "declined"],
-  idea: ["building", "declined", "triage"],
-  building: ["idea", "live", "declined"],
+  idea: ["building", "parked", "declined", "triage"],
+  parked: ["idea", "building", "declined"],
+  building: ["idea", "parked", "live", "declined"],
   live: ["building", "retired"],
   declined: ["triage", "idea"],
   retired: ["live"],
@@ -160,12 +163,13 @@ export function moveError(item: Pick<Item, "stage" | "system_url">, to: Stage, o
   if (item.stage === to) return null;
   if (!canMove(item.stage, to)) return `An item in ${label(item.stage)} cannot move to ${label(to)}.`;
   if (to === "live" && !(opts.system_url ?? item.system_url)) return "Add the link to the shipped system before marking it live.";
+  if (to === "parked" && !opts.note?.trim()) return "Say what it is waiting on; the card keeps it with the date.";
   if ((to === "declined" || to === "retired") && !opts.note?.trim()) return `Say why it is ${to === "declined" ? "declined" : "retired"}; the requester sees this.`;
   return null;
 }
 
 export function label(s: Stage): string {
-  return { triage: "Triage", idea: "Idea", building: "Building", live: "Live", declined: "Declined", retired: "Retired" }[s];
+  return { triage: "Triage", idea: "Idea", parked: "Parked", building: "Building", live: "Live", declined: "Declined", retired: "Retired" }[s];
 }
 
 /* ----------------------------------------------------------------- results */
@@ -174,8 +178,8 @@ export function label(s: Stage): string {
 export const RESULT_STAGES: Stage[] = ["building", "live"];
 export const canLogResults = (stage: Stage) => RESULT_STAGES.includes(stage);
 
-/** A line of work the item page lists: building and live, and a retired item that ran. */
-export const hasWork = (item: Pick<Item, "stage" | "live_at">) => item.stage === "building" || item.stage === "live" || (item.stage === "retired" && item.live_at != null);
+/** A line of work the item page lists: building, parked (it may have been started) and live, and a retired item that ran. */
+export const hasWork = (item: Pick<Item, "stage" | "live_at">) => item.stage === "building" || item.stage === "parked" || item.stage === "live" || (item.stage === "retired" && item.live_at != null);
 
 /* ------------------------------------------------------------------ silent */
 

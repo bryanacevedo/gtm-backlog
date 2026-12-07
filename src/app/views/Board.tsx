@@ -1,6 +1,6 @@
 import { forwardRef, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal, flushSync } from "react-dom";
-import { FLOW, cap, SILENT_AFTER_DAYS, isSilent, label, score, type Item, type ShipLogEntry, type Stage } from "../../shared/domain";
+import { BOARD, canMove, cap, SILENT_AFTER_DAYS, isSilent, label, score, type Item, type ShipLogEntry, type Stage } from "../../shared/domain";
 import type { Shared } from "../App";
 import { latestChecks, type Check } from "../../shared/checks";
 import { columnsOf, columnSums, movedTo, nearestStage, pullRequests, slotIndex, stageStep } from "../board-logic";
@@ -8,8 +8,8 @@ import { planMove } from "../forms";
 import { agoShort, fmtNum, fmtScore, isTyping, linkClick, navigate, useQueryParam } from "../lib";
 import { useRowFocus } from "../rows";
 import { useRights } from "../access";
-import { getState, moveItem, useStore } from "../store";
-import { Avatar, Keys, Code, Team, useVocab } from "../ui";
+import { getState, moveItem, toast, useStore } from "../store";
+import { Avatar, Keys, Code, TeamTile, useVocab } from "../ui";
 
 const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 const noDrag = () => matchMedia("(max-width: 760px)").matches || matchMedia("(pointer: coarse)").matches;
@@ -31,7 +31,7 @@ export function Board({ shared }: { shared: Shared }) {
   const ghostRef = useRef<HTMLElement>(null);
 
   const cols = useMemo(() => columnsOf(data.items, team), [data.items, team]);
-  const order = FLOW.flatMap((s) => cols[s].map((i) => i.id));
+  const order = BOARD.flatMap((s) => cols[s].map((i) => i.id));
   const latest = useMemo(() => {
     const m = new Map<string, ShipLogEntry>();
     for (const l of data.shipLog) if (!m.has(l.item_id)) m.set(l.item_id, l); // the log arrives newest first
@@ -40,14 +40,14 @@ export function Board({ shared }: { shared: Shared }) {
   const logsOf = useCallback((id: string) => data.shipLog.filter((l) => l.item_id === id), [data.shipLog]);
 
   /* A card in the hand, or waiting under the link dialog, is shown as a slot in the column it is headed for, at the place its rank gives it. */
-  const parked = shared.pending && FLOW.includes(shared.pending.to) && shared.pending.item.stage !== shared.pending.to ? shared.pending : null;
-  const moving = drag?.id ?? parked?.item.id ?? null;
-  const target = drag ? drag.over : parked ? parked.to : null;
+  const held = shared.pending && BOARD.includes(shared.pending.to) && shared.pending.item.stage !== shared.pending.to ? shared.pending : null;
+  const moving = drag?.id ?? held?.item.id ?? null;
+  const target = drag ? drag.over : held ? held.to : null;
   const shown = useMemo(() => {
     type Entry = { item: Item; slot?: boolean };
     const out = {} as Record<Stage, Entry[]>;
     const mover = moving ? data.items.find((i) => i.id === moving) : undefined;
-    for (const s of FLOW) {
+    for (const s of BOARD) {
       const list: Entry[] = cols[s].filter((i) => i.id !== moving).map((item) => ({ item }));
       if (mover && target === s) {
         const at = slotIndex(s, cols[s], mover, nowIso);
@@ -68,10 +68,11 @@ export function Board({ shared }: { shared: Shared }) {
     const item = getState().data?.items.find((i) => i.id === id);
     if (!item || item.stage === to || !rights.can("move", item)) return;
     const from = item.stage;
+    if (!canMove(from, to)) { toast(`A request in ${label(from)} cannot move to ${label(to)}.`, "error"); return; }
     const p = planMove(item, to);
     if (p) { shared.requestMove(p); return; }
     if (how === "keys") keepFocus.current = id;
-    void moveItem(id, to, { undoKey: "Z" }).then((ok) => { if (ok) lastMove.current = { id, stage: from, at: Date.now() }; });
+    void moveItem(id, to, { undoKey: "Z" }).then((ok) => { if (ok && from !== "parked") lastMove.current = { id, stage: from, at: Date.now() }; });
   }, [shared, rights]);
 
   const step = useCallback((e: KeyboardEvent, id: string) => {
@@ -150,6 +151,12 @@ export function Board({ shared }: { shared: Shared }) {
       requestAnimationFrame(() => setLifted(true));
       const tick = () => { // near the top or bottom of a column, it scrolls
         const body = boardRef.current?.querySelector<HTMLElement>(`.col[data-stage="${s.over}"] .col-body`);
+        const board = boardRef.current; // near the left or right edge of a board wider than the page, it scrolls sideways
+        if (board && sess.current === s && board.scrollWidth > board.clientWidth) {
+          const rb = board.getBoundingClientRect(); const was = board.scrollLeft;
+          if (s.px < rb.left + 48) board.scrollLeft -= 12; else if (s.px > rb.right - 48) board.scrollLeft += 12;
+          if (board.scrollLeft !== was) { const o = nearestStage(s.px, centres(), s.over); if (o !== s.over) { s.over = o; setDrag((d) => (d ? { ...d, over: o } : d)); } }
+        }
         if (body && sess.current === s) { const r2 = body.getBoundingClientRect(); if (s.py < r2.top + 36) body.scrollTop -= 8; else if (s.py > r2.bottom - 36) body.scrollTop += 8; s.raf = requestAnimationFrame(tick); }
       };
       s.raf = requestAnimationFrame(tick);
@@ -202,8 +209,8 @@ export function Board({ shared }: { shared: Shared }) {
           const g = c.cloneNode(true) as HTMLElement; g.classList.add("ghost"); g.dataset.lift = "true"; g.removeAttribute("data-focus"); g.removeAttribute("data-row");
           Object.assign(g.style, { left: a.left + "px", top: a.top + "px", width: a.width + "px" });
           document.body.append(g); c.style.opacity = "0"; // not visibility: a hidden element loses keyboard focus
-          g.animate([{ translate: `${dx}px ${dy}px`, scale: 1.02 }, { translate: "0 0", scale: 1 }], { duration: 180, easing: EASE }).finished.then(() => { g.remove(); c.style.opacity = ""; }, () => { g.remove(); c.style.opacity = ""; });
-        } else if (!crossed) c.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: "none" }], { duration: 160, easing: EASE });
+          g.animate([{ translate: `${dx}px ${dy}px`, scale: 1.02 }, { translate: "0 0", scale: 1 }], { duration: 150, easing: EASE }).finished.then(() => { g.remove(); c.style.opacity = ""; }, () => { g.remove(); c.style.opacity = ""; });
+        } else if (!crossed) c.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: "none" }], { duration: 150, easing: EASE });
       });
     }
     root.querySelector(".card.is-slot")?.scrollIntoView({ block: "nearest" });
@@ -220,10 +227,10 @@ export function Board({ shared }: { shared: Shared }) {
   /* ------------------------------------------------------------------ view */
 
   const vocab = useVocab();
-  const teamsHere = useMemo(() => [...new Set(data.items.filter((i) => FLOW.includes(i.stage)).map((i) => i.team))], [data.items]);
+  const teamsHere = useMemo(() => [...new Set(data.items.filter((i) => BOARD.includes(i.stage)).map((i) => i.team))], [data.items]);
   const focusItem = focus ? data.items.find((i) => i.id === focus) : null;
   const dragItem = drag ? data.items.find((i) => i.id === drag.id) : null;
-  const total = FLOW.reduce((n, s) => n + cols[s].length, 0);
+  const total = BOARD.reduce((n, s) => n + cols[s].length, 0);
 
   const checks = useMemo(() => latestChecks(data.events), [data.events]);
   const cardProps = (item: Item) => ({
@@ -248,11 +255,11 @@ export function Board({ shared }: { shared: Shared }) {
       </header>
 
       <div className="tabs stage-tabs" role="tablist" aria-label="Stage">
-        {FLOW.map((s) => <button key={s} className="tab" type="button" role="tab" aria-selected={view === s} onClick={() => setView(s)}>{label(s)}<span className="n">{cols[s].length}</span></button>)}
+        {BOARD.map((s) => <button key={s} className="tab" type="button" role="tab" aria-selected={view === s} onClick={() => setView(s)}>{label(s)}<span className="n">{cols[s].length}</span></button>)}
       </div>
 
       <div className="board" ref={boardRef} data-view={view}>
-        {FLOW.map((stage) => {
+        {BOARD.map((stage) => {
           const sums = columnSums(stage, cols[stage], data.workLinks, data.shipLog, now);
           return (
             <section key={stage} className="col" data-stage={stage} data-empty={!shown[stage].length || undefined} aria-labelledby={`col-${stage}`}>
@@ -308,7 +315,7 @@ interface CardProps {
   onFocus?: () => void; onPointerDown?: (e: React.PointerEvent<HTMLElement>) => void; onStage?: (to: Stage) => void; movable?: boolean; suppress: React.MutableRefObject<boolean>;
 }
 
-/* Three or four earned lines, each figure under its label in a strip below one hairline: Score and Waiting in Idea; Score, Open PRs, Merged and In build in Building;
+/* Three or four earned lines, each figure under its label in a strip below one hairline: Score and Waiting in Idea; Score and Parked (days) in Parked; Score, Open PRs, Merged and In build in Building;
    the latest result, Logging when silent, and days live in Live. Pull request counts come from the work links and are left out when a build has none. */
 const Card = forwardRef<HTMLElement, CardProps>(function Card({ item, now, latest, check, silent, prs, focused, flashed, slot, ghost, lift, style, onFocus, onPointerDown, onStage, movable = true, suppress }, ref) {
   const sample = useStore((s) => (s.data?.meta.demo ? " Sample data." : ""));
@@ -323,14 +330,18 @@ const Card = forwardRef<HTMLElement, CardProps>(function Card({ item, now, lates
       onClick={(e) => { if (ghost || suppress.current || (e.target as HTMLElement).closest("a, select, .stage-ctl")) return; navigate(href); }}>
       <div><a className="t" href={href} onClick={linkClick(href)} tabIndex={-1}>{item.title}</a></div>
       <div className="r2">
-        <span className="team"><Team name={item.team} /></span>
-        {stage !== "idea" && (item.owner ? <span className="who"><Avatar name={item.owner} size="sm" />{item.owner}</span> : <span className="who none">No owner</span>)}
+        <span className="team" title={item.team}><TeamTile name={item.team} /><span className="nm">{item.team}</span></span>
+        {stage !== "idea" && (item.owner ? <span className="who" title={item.owner}><Avatar name={item.owner} size="sm" /><span className="nm">{item.owner}</span></span> : <span className="who none">No owner</span>)}
         <Code id={item.id} />
       </div>
       <div className="strip">
         {stage === "idea" && <>
           <Cell k="Score" cls={unscored ? "word pale" : ""}>{unscored ? "None" : fmtScore(s!)}</Cell>
           <Cell k="Waiting" cls="end">{days(item.stage_changed_at, now)}</Cell>
+        </>}
+        {stage === "parked" && <>
+          <Cell k="Score" cls={unscored ? "word pale" : ""}>{unscored ? "None" : fmtScore(s!)}</Cell>
+          <Cell k="Parked" cls="end">{days(item.stage_changed_at, now)}</Cell>
         </>}
         {stage === "building" && <>
           <Cell k="Score" cls={unscored ? "word pale" : ""}>{unscored ? "None" : fmtScore(s!)}</Cell>
@@ -347,7 +358,7 @@ const Card = forwardRef<HTMLElement, CardProps>(function Card({ item, now, lates
         {movable && !ghost && !slot && (
           <label className="stage-ctl"><span className="sr-only">Stage of {item.title}</span>
             <select className="select" value={stage} onChange={(e) => onStage?.(e.target.value as Stage)}>
-              {FLOW.map((x) => <option key={x} value={x}>{label(x)}</option>)}
+              {BOARD.filter((x) => x === stage || canMove(stage, x)).map((x) => <option key={x} value={x}>{label(x)}</option>)}
             </select>
           </label>
         )}
