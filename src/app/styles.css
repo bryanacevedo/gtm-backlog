@@ -410,6 +410,7 @@ table.grid { width: 100%; border-collapse: collapse; font: var(--t-data); }
 /* Four columns since Parked (2026-12-07): below 1320 px a card keeps the owner's photo and drops the name, and Building drops Merged. */
 @media (min-width: 761px) and (max-width: 1320px) {
   .board { grid-template-columns: repeat(4, minmax(200px, 1fr)); gap: 0 12px; }
+  .col-head .sums > span + span { display: none; } /* one total per head when columns are narrow */
   .card .who .nm { display: none; }
   .card .cell.wide-only { display: none; }
 }

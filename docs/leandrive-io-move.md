@@ -1,5 +1,7 @@
 # leandrive.io: GoDaddy DNS to Cloudflare, and the Backlog at backlog.leandrive.io (card BL-156)
 
+> Superseded 2026-12-07: leandrive.io now runs as the Cloudflare Worker `leandrive-site` from `~/Developer/leandrive-grok-baseline`. This plan describes the move as of 2026-11-27.
+
 Status 2026-11-27: prepared and goldfish-reviewed, nothing live changed. GoDaddy stays registrar and DNS host until Bryan changes the nameservers.
 
 ## What must not break

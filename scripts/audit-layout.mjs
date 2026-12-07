@@ -101,7 +101,9 @@ for (const width of widths) {
       for (const el of pageEl.querySelectorAll(".page-head, .sect-head, .month-head, .meters, .crumbs, .item-head, .board, .ship-row")) {
         if (!visible(el)) continue;
         const col = el.closest(".item-cols > div, .col");
-        const dx = r(el).left - (col ? r(col).left : edge);
+        // The board keeps a 2px gutter (padding inside a -2px margin) so a card's ring is not clipped by its sideways scroll; its content edge is what lines up.
+        const pad = el.classList.contains("board") ? parseFloat(getComputedStyle(el).paddingLeft) || 0 : 0;
+        const dx = r(el).left + pad - (col ? r(col).left : edge);
         if (Math.abs(dx) > 1) out.push(`${el.className.split(" ")[0]} starts ${Math.round(dx)}px off the content edge`);
       }
 
