@@ -2,6 +2,7 @@ import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import { OPEN, cap, teamsOf } from "../shared/domain";
 import { MoveDialog, NewRequest, type PendingMove } from "./forms";
 import { isTyping, linkClick, navigate, parseRoute, useLocation } from "./lib";
+import { useRights } from "./access";
 import { actorPrompt, load, setActor, useStore } from "./store";
 import { SettingsDialog } from "./settings";
 import { Avatar, Dialog, Icon, Keys, TeamTile, Toasts, useVocab } from "./ui";
@@ -60,7 +61,8 @@ export function App() {
     };
   }, [data, meta?.demo, vocab]);
 
-  const openNew = useCallback(() => setNewOpen(true), []);
+  const rights = useRights();
+  const openNew = useCallback(() => { if (rights.can("create")) setNewOpen(true); }, [rights]);
   const shared: Shared = useMemo(() => ({ openNew, requestMove: setPending, pending }), [openNew, pending]);
   const overlay = newOpen || guideOpen || keysOpen || settingsOpen || !!pending || actorPrompt.open || nameEditing;
 
@@ -69,12 +71,12 @@ export function App() {
       if (overlay || isTyping(e.target) || e.metaKey || e.ctrlKey || e.altKey) return;
       const nav = NAV.find((n) => n.key === e.key);
       if (nav) { e.preventDefault(); navigate(nav.path); return; }
-      if (e.key === "c") { e.preventDefault(); setNewOpen(true); }
+      if (e.key === "c" && rights.can("create")) { e.preventDefault(); setNewOpen(true); }
       if (e.key === "?") { e.preventDefault(); setKeysOpen(true); }
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [overlay]);
+  }, [overlay, rights]);
 
   useEffect(() => {
     const name = route.view === "item" ? data?.items.find((i) => i.id === route.id)?.title : NAV.find((n) => n.view === route.view)?.name;
@@ -95,7 +97,7 @@ export function App() {
       <a className="sr-only skip" href="#main">Skip to content</a>
       <nav className="rail" aria-label="Workspace">
         <div className="ws"><span className="ws-mark" aria-hidden="true"><i /></span>{meta?.space === "real" ? "GTM Backlog" : "Acme GTM"}{meta?.demo && <span className="env">Demo</span>}</div>
-        <button className={`new-btn${NEW_IS_PRIMARY.includes(route.view) ? " primary" : ""}`} type="button" onClick={openNew} aria-label="New request"><Icon.plus /><span className="long">New request</span><span className="short">New</span><kbd>C</kbd></button>
+        {rights.can("create") && <button className={`new-btn${NEW_IS_PRIMARY.includes(route.view) ? " primary" : ""}`} type="button" onClick={openNew} aria-label="New request"><Icon.plus /><span className="long">New request</span><span className="short">New</span><kbd>C</kbd></button>}
         {NAV.map((n) => (
           <a key={n.view} href={n.path} className="nav-link" title={VIEW_WORDS.find((v) => v.name === n.name)?.line} aria-current={route.view === n.view && !(n.view === "queue" && activeTeam) ? "page" : undefined} onClick={linkClick(n.path)}>
             <n.icon /><span>{n.name}</span>

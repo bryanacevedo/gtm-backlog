@@ -91,7 +91,9 @@ export interface EventRow {
   item_id: string | null; // null for a change that belongs to no item (a setting)
   at: string;
   actor: string;
-  kind: "created" | "triaged" | "moved" | "edited" | "logged" | "settings";
+  /** The member who made the change, when the real space knows them. Empty for older rows, the demo, and the shared write key. */
+  member_id?: string | null;
+  kind: "created" | "triaged" | "moved" | "edited" | "logged" | "settings" | "comment";
   detail: string; // short human sentence, already formatted
 }
 

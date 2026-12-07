@@ -8,6 +8,7 @@ import { DEFAULT_ACCENT, accentHover, type Settings } from "../shared/settings";
 import type { Proposal } from "../shared/scoring";
 import type { WorkLink } from "../shared/work";
 import type { Attachment } from "../shared/attachments";
+import type { AccessView } from "../shared/roles";
 
 export interface Snapshot {
   items: Item[];
@@ -16,7 +17,7 @@ export interface Snapshot {
   workLinks: WorkLink[];
   /** Real space only; absent in the demo, which stores no files. */
   attachments?: Attachment[];
-  meta: { demo: boolean; attachmentsOn?: boolean; writeKey: boolean; now: string; settings: Settings; photos?: Record<string, string>; space?: "demo" | "real"; user?: { name: string; email: string; picture?: string } | null; signIn?: boolean };
+  meta: { demo: boolean; attachmentsOn?: boolean; writeKey: boolean; now: string; settings: Settings; photos?: Record<string, string>; space?: "demo" | "real"; user?: { name: string; email: string; picture?: string } | null; signIn?: boolean; access?: AccessView };
 }
 
 export interface Toast { id: number; text: string; tone: "info" | "error"; undo?: () => void; undoKey?: string }
@@ -312,6 +313,25 @@ export async function uploadFile(itemId: string, file: File): Promise<string | n
 
 /** Reads the activity again once a batch of uploads is done (one refresh, so an older answer cannot land after a newer one). */
 export const refreshAfterUploads = () => refreshEvents();
+
+export interface MemberRow {
+  id: string; name: string; email: string | null; kind: "person" | "agent"; role: "owner" | "member";
+  domains: string[]; avatar: string | null; active: boolean; key: { prefix: string; created_at: string } | null;
+}
+
+export const fetchMembers = async () => (await call<{ members: MemberRow[] }>("GET", "/api/members")).members;
+export const createMember = async (body: Record<string, unknown>) => (await call<{ member: MemberRow }>("POST", "/api/members", body)).member;
+export const patchMember = async (id: string, body: Record<string, unknown>) => (await call<{ member: MemberRow }>("PATCH", `/api/members/${id}`, body)).member;
+export const mintKey = async (id: string) => call<{ key: string; prefix: string }>("POST", `/api/members/${id}/key`);
+export const revokeKey = async (id: string) => { await call("DELETE", `/api/members/${id}/key`); };
+export async function postComment(itemId: string, text: string) {
+  await call("POST", `/api/items/${itemId}/comments`, { text });
+  refreshEvents();
+}
+export async function postCheck(itemId: string, body: { name: string; verdict: string }) {
+  await call("POST", `/api/items/${itemId}/checks`, body);
+  refreshEvents();
+}
 
 export async function removeFile(file: Attachment): Promise<boolean> {
   const before = state.data?.attachments ?? [];

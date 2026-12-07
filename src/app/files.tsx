@@ -59,7 +59,7 @@ export function FilePicker({ files, setFiles, problem }: { files: File[]; setFil
 }
 
 /** The Files block on a card: thumbnails for images, download links for the rest, add and remove. */
-export function FilesSection({ itemId }: { itemId: string }) {
+export function FilesSection({ itemId, locked = false }: { itemId: string; locked?: boolean }) {
   const all = useStore((s) => s.data?.attachments);
   const files = (all ?? []).filter((a) => a.item_id === itemId);
   const [busy, setBusy] = useState(false);
@@ -80,7 +80,7 @@ export function FilesSection({ itemId }: { itemId: string }) {
   return (
     <section className="sect" aria-labelledby="files">
       <div className="sect-head"><h2 id="files">Files</h2>
-        {files.length < MAX_FILES_PER_CARD && <>
+        {!locked && files.length < MAX_FILES_PER_CARD && <>
           <label className={`btn quiet compact${busy ? " disabled" : ""}`} htmlFor="files-add">{busy ? "Adding…" : "Add files"}</label>
           <input id="files-add" ref={input} className="sr-only" type="file" multiple accept={ACCEPT} disabled={busy} onChange={(e) => void add(e.target.files)} />
         </>}
@@ -95,7 +95,7 @@ export function FilesSection({ itemId }: { itemId: string }) {
                 <a className="t" href={`/api/attachments/${f.id}`} target="_blank" rel="noreferrer">{f.name}</a>
                 <span className="d">{prettySize(f.size)}</span>
               </span>
-              <button className="btn icon att-x" type="button" aria-label={`Remove ${f.name}`} onClick={() => { if (window.confirm(`Delete ${f.name}? The file is removed for good.`)) void removeFile(f); }}><Icon.close /></button>
+              {!locked && <button className="btn icon att-x" type="button" aria-label={`Remove ${f.name}`} onClick={() => { if (window.confirm(`Delete ${f.name}? The file is removed for good.`)) void removeFile(f); }}><Icon.close /></button>}
             </li>
           ))}
         </ul>

@@ -7,6 +7,7 @@ import { columnsOf, columnSums, movedTo, nearestStage, pullRequests, slotIndex, 
 import { planMove } from "../forms";
 import { agoShort, fmtNum, fmtScore, isTyping, linkClick, navigate, useQueryParam } from "../lib";
 import { useRowFocus } from "../rows";
+import { useRights } from "../access";
 import { getState, moveItem, useStore } from "../store";
 import { Avatar, Keys, Code, Team, useVocab } from "../ui";
 
@@ -62,15 +63,16 @@ export function Board({ shared }: { shared: Shared }) {
 
   const lastMove = useRef<{ id: string; stage: Stage; at: number } | null>(null);
   const keepFocus = useRef<string | null>(null);
+  const rights = useRights();
   const tryMove = useCallback((id: string, to: Stage, how: "drop" | "keys" | "phone") => {
     const item = getState().data?.items.find((i) => i.id === id);
-    if (!item || item.stage === to) return;
+    if (!item || item.stage === to || !rights.can("move", item)) return;
     const from = item.stage;
     const p = planMove(item, to);
     if (p) { shared.requestMove(p); return; }
     if (how === "keys") keepFocus.current = id;
     void moveItem(id, to, { undoKey: "Z" }).then((ok) => { if (ok) lastMove.current = { id, stage: from, at: Date.now() }; });
-  }, [shared]);
+  }, [shared, rights]);
 
   const step = useCallback((e: KeyboardEvent, id: string) => {
     if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return false;
@@ -162,7 +164,7 @@ export function Board({ shared }: { shared: Shared }) {
   onEscRef.current = (e) => { if (e.key === "Escape" && sess.current?.started) { e.preventDefault(); e.stopPropagation(); finish(true); } };
 
   const onPointerDown = (e: React.PointerEvent<HTMLElement>, item: Item) => {
-    if (e.button !== 0 || e.pointerType === "touch" || noDrag() || (e.target as HTMLElement).closest(".stage-ctl")) return;
+    if (e.button !== 0 || e.pointerType === "touch" || noDrag() || (e.target as HTMLElement).closest(".stage-ctl") || !rights.can("move", item)) return;
     e.preventDefault();
     const el = e.currentTarget;
     el.dataset.press = "true"; // acknowledged on pointer-down, before any drag is known
@@ -227,6 +229,7 @@ export function Board({ shared }: { shared: Shared }) {
   const cardProps = (item: Item) => ({
     item, now, check: checks.get(item.id), latest: latest.get(item.id), silent: isSilent(item, logsOf(item.id), now), prs: pullRequests(data.workLinks, item.id),
     onStage: (to: Stage) => tryMove(item.id, to, "phone"),
+    movable: rights.can("move", item),
   });
 
   return (
@@ -282,10 +285,10 @@ export function Board({ shared }: { shared: Shared }) {
           style={{ left: drag.left, top: drag.top, width: drag.width }} suppress={suppressClick} />, document.body)}
 
       {keysHost && createPortal(
-        focusItem ? <>
+        focusItem && rights.can("move", focusItem) ? <>
           {stageStep(focusItem.stage, -1) && <span><Keys k={["←"]} />{label(stageStep(focusItem.stage, -1)!)}</span>}
           {stageStep(focusItem.stage, 1) && <span><Keys k={["→"]} />{label(stageStep(focusItem.stage, 1)!)}</span>}
-        </> : <span><Keys k={["←", "→"]} />stage</span>, keysHost)}
+        </> : focusItem ? null : <span><Keys k={["←", "→"]} />stage</span>, keysHost)}
     </>
   );
 }
@@ -302,12 +305,12 @@ const Cell = ({ k, children, cls, title }: { k: string; children: React.ReactNod
 interface CardProps {
   item: Item; now: Date; latest?: ShipLogEntry; check?: Check; silent: boolean; prs: { open: number; merged: number; total: number };
   focused?: boolean; flashed?: boolean; slot?: boolean; ghost?: boolean; lift?: string; style?: React.CSSProperties;
-  onFocus?: () => void; onPointerDown?: (e: React.PointerEvent<HTMLElement>) => void; onStage?: (to: Stage) => void; suppress: React.MutableRefObject<boolean>;
+  onFocus?: () => void; onPointerDown?: (e: React.PointerEvent<HTMLElement>) => void; onStage?: (to: Stage) => void; movable?: boolean; suppress: React.MutableRefObject<boolean>;
 }
 
 /* Three or four earned lines, each figure under its label in a strip below one hairline: Score and Waiting in Idea; Score, Open PRs, Merged and In build in Building;
    the latest result, Logging when silent, and days live in Live. Pull request counts come from the work links and are left out when a build has none. */
-const Card = forwardRef<HTMLElement, CardProps>(function Card({ item, now, latest, check, silent, prs, focused, flashed, slot, ghost, lift, style, onFocus, onPointerDown, onStage, suppress }, ref) {
+const Card = forwardRef<HTMLElement, CardProps>(function Card({ item, now, latest, check, silent, prs, focused, flashed, slot, ghost, lift, style, onFocus, onPointerDown, onStage, movable = true, suppress }, ref) {
   const sample = useStore((s) => (s.data?.meta.demo ? " Sample data." : ""));
   const s = score(item);
   const href = `/item/${item.id}`;
@@ -341,7 +344,7 @@ const Card = forwardRef<HTMLElement, CardProps>(function Card({ item, now, lates
           {silent && <Cell k="Logging" cls="word strong" title={`No result logged in the last ${SILENT_AFTER_DAYS} days.`}>Silent</Cell>}
           <Cell k="Live" cls="end">{days(item.live_at ?? item.stage_changed_at, now)}</Cell>
         </>}
-        {!ghost && !slot && (
+        {movable && !ghost && !slot && (
           <label className="stage-ctl"><span className="sr-only">Stage of {item.title}</span>
             <select className="select" value={stage} onChange={(e) => onStage?.(e.target.value as Stage)}>
               {FLOW.map((x) => <option key={x} value={x}>{label(x)}</option>)}

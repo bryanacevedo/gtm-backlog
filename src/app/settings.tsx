@@ -6,6 +6,8 @@ import { GLYPHS } from "../shared/glyphs";
 import { ACCENT_SWATCHES, accentError, normalizeHex } from "../shared/settings";
 import { squareJpeg } from "./photo";
 import { renameListItem, savePhoto, saveSetting, toast, useStore } from "./store";
+import { useRights } from "./access";
+import { MembersPanel, YourProfile } from "./members";
 import { Avatar, Dialog, TeamTile, useTeamGlyphs, useTouches, useVocab } from "./ui";
 
 /* ------------------------------------------------------------ team glyphs */
@@ -209,14 +211,18 @@ function ListEditor({ kind }: { kind: "domains" | "touches" }) {
 export function SettingsDialog({ onClose }: { onClose: () => void }) {
   const real = useStore((s) => s.data!.meta.space === "real" && !!s.data!.meta.user);
   const inReal = useStore((s) => s.data!.meta.space === "real");
+  const rights = useRights();
+  const canSettings = rights.can("settings");
   return (
     <Dialog title="Settings" onClose={onClose} closeButton sheet>
       <div className="settings">
-        {real && <YourPhoto />}
-        <AccentPicker />
-        <TeamGlyphRows />
-        {inReal && <ListEditor kind="domains" />}
-        {inReal && <ListEditor kind="touches" />}
+        {real && (rights.open || rights.access?.member) && <YourPhoto />}
+        {inReal && rights.access?.member && <YourProfile />}
+        {canSettings && <AccentPicker />}
+        {canSettings && <TeamGlyphRows />}
+        {inReal && canSettings && <ListEditor kind="domains" />}
+        {inReal && canSettings && <ListEditor kind="touches" />}
+        {rights.manage && <MembersPanel />}
       </div>
     </Dialog>
   );
