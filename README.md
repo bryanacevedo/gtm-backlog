@@ -1,6 +1,6 @@
 # gtm-backlog
 
-[![ci](https://github.com/bryanacevedo/gtm-backlog/actions/workflows/ci.yml/badge.svg)](https://github.com/bryanacevedo/gtm-backlog/actions/workflows/ci.yml)
+[![ci](https://github.com/Leandrive-io/gtm-backlog/actions/workflows/ci.yml/badge.svg)](https://github.com/Leandrive-io/gtm-backlog/actions/workflows/ci.yml)
 
 **The backlog for a GTM engineering team.** Requests land in one inbox, get ranked by what they're worth to revenue, move from idea to live, and keep reporting what they did after they ship.
 
@@ -19,7 +19,7 @@ Sales, marketing, partnerships and RevOps all ask GTM engineering for "a quick a
 - **Triage is an inbox.** Each request arrives with who asked and why. You set four inputs and watch where it would land in the queue before you accept, merge or decline it. Declines need a reason the requester can read.
 - **The Queue ranks by value per day of work:** impact × reach × (confidence ÷ 100) ÷ effort. Every input has its own column, and a score nobody has confirmed in 60 days fades and says so.
 - **The Board moves work from idea to building to live.** A card waiting on something outside the team goes to Parked, with what it waits on written to its note and dated. Nothing goes live without a link to the running system. A card shows its latest check, a review or test verdict written to its history as "<Check>: pass" or "<Check>: fail".
-- **Domains, in the real backlog.** The demo groups requests by team (Sales, SDR, RevOps and so on). The real backlog is one person's, so it groups them by domain instead: Desks, GTM Backlog, Job search, Leandrive, Portfolio and content, Terms of the World, Ways of working (`DOMAINS` in `src/shared/domain.ts`). The list, labels, filters, Settings and the new-request form all say "domain" there; the demo is unchanged. The stored column is still `items.team`. A one-off script, `scripts/relabel-domains.mjs` (mapping in `scripts/domain-mapping.json`), moves existing cards over: dry run by default, `--apply --backup file.json` to write, `--restore file.json` to undo. The lists are editable: in the real backlog, Settings has "Edit domains" and "Touches" (add, rename, remove). Renaming moves every card that carries the value (renaming onto an existing one merges them); removing is refused while a card still uses it. Touches start as Revenue, Time saved, Visibility, Reliability, Learning, and the new-request form and a card have an "Add touch" quick add. Values cards already carry stay offered even if unlisted. The demo's teams and five sales-ops touches are fixed.
+- **Custom domains and touches, in a real workspace.** The demo groups requests by team (Sales, SDR, RevOps, and so on) with five fixed touches. A real workspace groups requests by configurable domains and touches (`DOMAINS` in `src/shared/domain.ts`, stored in `items.team`) that owners can add, rename, merge, or remove in Settings. Renaming moves every card carrying that value (renaming onto an existing one merges them); removing is refused while any card still uses it. A migration script (`scripts/relabel-domains.mjs`) supports dry-run, `--apply --backup`, and `--restore` for bulk relabeling.
 - **Attachments, in the real backlog.** A new request, or any card, can carry up to 5 files of 10 MB each: photos and images (JPG, PNG, GIF, WebP, HEIC), PDF, Word, Excel, PowerPoint, text, CSV and Markdown. The server decides what a file is from its first bytes, not from its name. Files are private: bytes sit in a Cloudflare R2 bucket (a folder on Node, `FILES_DIR`, default `.data/files`) under a random key kept in the card's database row, and are served only through `GET /api/attachments/:id` behind the same sign-in, as an inline image or a download, never at a public address. The demo stores and serves nothing.
 - **Shipped is the leadership changelog.** It groups work by month and shows each system's latest measured result. A live system with no result for 30 days is flagged as silent.
 
@@ -33,7 +33,7 @@ Sales, marketing, partnerships and RevOps all ask GTM engineering for "a quick a
 Needs Node 22.18 or newer (it runs TypeScript directly). Nothing else: no accounts, no keys, no Docker.
 
 ```bash
-git clone https://github.com/bryanacevedo/gtm-backlog && cd gtm-backlog
+git clone https://github.com/Leandrive-io/gtm-backlog && cd gtm-backlog
 npm install
 make demo        # builds, loads the sample backlog, serves http://localhost:8787
 ```
@@ -153,4 +153,4 @@ The demo shows a slim bar on every screen: sample company, invented data, edits 
 
 [PolyForm Noncommercial 1.0.0](LICENSE.md). Read it, run it, learn from it. Using it inside a business needs a commercial license: bryan@leandrive.io.
 
-Built by [Bryan Acevedo](https://github.com/bryanacevedo).
+Built by [Leandrive](https://leandrive.io) ([Bryan Acevedo](https://github.com/bryanacevedo)).
